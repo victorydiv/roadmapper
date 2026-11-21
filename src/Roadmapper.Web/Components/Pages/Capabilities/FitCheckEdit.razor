@@ -1,0 +1,351 @@
+@page "/capabilities/{CategoryName}/fit/new"
+@page "/capabilities/{CategoryName}/fit/{Id:int}"
+@inject PortfolioService Svc
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(draft is null ? "Fit check" : draft.IsNew ? "New fit check" : draft.Name) · Capabilities</PageTitle>
+
+<NavigationLock ConfirmExternalNavigation="Dirty" OnBeforeInternalNavigation="OnNavigatingAsync" />
+
+@if (category is not { } cat || notFound)
+{
+    <div class="card empty">
+        <h2>Fit check not found</h2>
+        <p>It may have been deleted. <a href="/capabilities">Back to capabilities</a></p>
+    </div>
+}
+else if (draft is null || matrix is null || result is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    <div class="product-header no-print">
+        <div>
+            <div class="small"><a href="/capabilities">Capabilities</a> / <a href="@PortfolioUi.CapabilitiesHref(cat, "fit")">@Title fit checks</a> /</div>
+            <h1>
+                @(draft.IsNew ? "New fit check" : draft.Name)
+                @if (Dirty) { <span class="badge todo-remind">Unsaved changes</span> }
+                else if (flash is not null) { <span class="badge cheapest">@flash</span> }
+            </h1>
+            <div class="muted small">Mark what the site needs. The answer updates as you go, from the ratings on the @Title comparison.</div>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn" @onclick="PrintAsync" title="Print the answer and what the site needs">Print</button>
+        @if (!draft.IsNew)
+        {
+            <button class="btn" disabled="@Dirty" title="@(Dirty ? "Save first" : "Add this outcome to the decision log, with the other applications as alternatives")" @onclick="RecordAsync">Record as decision</button>
+        }
+        <button class="btn primary" disabled="@(saving || (!Dirty && !draft.IsNew))" @onclick="SaveAsync">@(saving ? "Saving…" : draft.IsNew ? "Save fit check" : "Save")</button>
+    </div>
+
+    @if (error is not null)
+    {
+        <div class="alert no-print" style="margin-bottom:1rem">@error</div>
+    }
+
+    <div class="fit-layout">
+        <div class="stack">
+            <div class="card stack no-print">
+                <div class="fit-details">
+                    <label class="field">Name
+                        <input @bind="draft.Name" @bind:event="oninput" placeholder="e.g. McCormick – Salt Lake City" maxlength="@PortfolioRules.MaxNameLength" />
+                    </label>
+                    <label class="field">Customer
+                        <select value="@(draft.TradingPartnerId ?? 0)" @onchange="OnCustomerPicked">
+                            <option value="0">— none —</option>
+                            @foreach (var p in partners)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="field" title="The site size costs are worked out for">Cost for
+                        <select value="@(draft.SiteProfileId ?? 0)" @onchange="OnProfilePickedAsync">
+                            <option value="0">@(profiles.FirstOrDefault(p => p.IsDefault)?.Name is { } d ? $"Default ({d})" : "One site")</option>
+                            @foreach (var p in profiles)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <label class="field">Notes
+                    <textarea rows="2" @bind="draft.Notes" @bind:event="oninput" placeholder="Anything about the site worth remembering: volumes, constraints, who asked"></textarea>
+                </label>
+            </div>
+
+            <div class="card stack">
+                <div class="row no-print" style="flex-wrap:wrap">
+                    <h2 style="margin:0">What does the site need?</h2>
+                    <span class="spacer"></span>
+                    @if (others.Count > 0)
+                    {
+                        <select value="0" @onchange="CopyNeedsFrom" title="Start from the needs of another fit check">
+                            <option value="0">Copy needs from…</option>
+                            @foreach (var o in others)
+                            {
+                                <option value="@o.Check.Id">@o.Check.Name</option>
+                            }
+                        </select>
+                    }
+                    <button class="btn sm" disabled="@(draft.Needs.Count == 0)" @onclick="() => draft.Needs.Clear()">Clear all</button>
+                </div>
+                <div class="muted small no-print">
+                    <b>Must have</b>: an application without it fully is ruled out. <b>Important</b> counts 3×, <b>Nice to have</b> 1×. Partial counts as half.
+                </div>
+                @if (matrix.Features.Count == 0)
+                {
+                    <div class="muted">The @Title comparison has no features yet. <a href="@PortfolioUi.CapabilitiesHref(cat, "features")">Add features</a>.</div>
+                }
+                <ul class="fit-needs">
+                    @foreach (var f in matrix.Features)
+                    {
+                        var need = draft.Need(f.Id);
+                        <li class="@(need == FeatureImportance.NotNeeded ? "not-needed" : "")">
+                            <div class="fit-feature" title="@f.Description">
+                                <b>@f.Name</b>
+                                @if (f.Description is not null) { <div class="muted small">@f.Description</div> }
+                            </div>
+                            <div class="segmented no-print">
+                                @foreach (var imp in Levels)
+                                {
+                                    <button type="button" class="@(need == imp ? "on" : "") imp-@imp" @onclick="() => SetNeed(f.Id, imp)">@FitRules.Label(imp)</button>
+                                }
+                            </div>
+                            <span class="print-only">@FitRules.Label(need)</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </div>
+
+        <div class="fit-answer-col">
+            <div class="card stack fit-answer fv-@result.Verdict">
+                <div class="small muted">@(draft.IsNew ? "" : draft.Name)@(draft.TradingPartnerId is { } tp && partners.FirstOrDefault(p => p.Id == tp) is { } pp ? $" · {pp.Name}" : "")</div>
+                <div class="fit-headline">@result.Headline</div>
+                @if (result.Reasons.Count > 0)
+                {
+                    <ul class="fit-reasons">
+                        @foreach (var r in result.Reasons)
+                        {
+                            <li>@r</li>
+                        }
+                    </ul>
+                }
+                @if (result.Warnings.Count > 0)
+                {
+                    <div class="small fit-warn">
+                        ⚠ @string.Join(" ", result.Warnings.Take(3))
+                        <a class="no-print" href="@PortfolioUi.CapabilitiesHref(cat)">Rate on the matrix →</a>
+                    </div>
+                }
+
+                <table class="fit-rank">
+                    <thead><tr><th>Application</th><th>Fit</th><th title="Must-haves it fully has">Must-haves</th><th class="num" title="Monthly cost for @matrix.Site.Name">Monthly</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in result.Ranking)
+                        {
+                            <tr class="@(s.App.Id == result.Recommended?.Id ? "pick" : "") @(s.Qualifies ? "" : "out")">
+                                <td>
+                                    @s.App.Name
+                                    @if (s.IsStandard) { <span class="badge cheapest" title="The standard">★</span> }
+                                    @if (draft.ChosenApplicationId == s.App.Id) { <span class="badge" title="Chosen instead of the recommendation">chosen</span> }
+                                </td>
+                                <td class="fit-score">
+                                    @if (result.Needed > 0)
+                                    {
+                                        <span class="bar"><span style="width:@(s.Rounded)%"></span></span>
+                                        <span class="num">@s.Rounded</span>
+                                    }
+                                    else { <span class="muted">–</span> }
+                                </td>
+                                <td title="@(s.Misses.Count == 0 ? "" : "Misses: " + string.Join(", ", s.Misses))">
+                                    @if (s.MustHaves == 0) { <span class="muted">–</span> }
+                                    else if (s.Qualifies) { <span class="av-Yes">✓</span> <span class="small">@s.MustHaves/@s.MustHaves</span> }
+                                    else
+                                    {
+                                        <span class="av-No">✗</span> <span class="small">@s.MustHavesMet/@s.MustHaves</span>
+                                        <div class="small muted">@string.Join(", ", s.Misses.Take(2).Select(x => x.Feature.Name))@(s.Misses.Count > 2 ? $" +{s.Misses.Count - 2}" : "")</div>
+                                    }
+                                </td>
+                                <td class="num small" title="@PortfolioUi.CostTip(s.App.Name, s.Cost, matrix.Site)">@PortfolioUi.MonthlyText(s.Cost)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                @if (matrix.AnyPriced)
+                {
+                    <div class="muted small">Costs for @matrix.Site.Name. Cost only decides between applications within @FitRules.TieBand points of each other.</div>
+                }
+
+                <div class="fit-override">
+                    @if (choosing || draft.ChosenApplicationId is not null)
+                    {
+                        <label class="field">Going with a different application?
+                            <select value="@(draft.ChosenApplicationId ?? 0)" @onchange="OnChosenPicked">
+                                <option value="0">— no, use the answer —</option>
+                                @foreach (var s in result.Ranking.Where(s => s.App.Id != result.Recommended?.Id))
+                                {
+                                    <option value="@s.App.Id">@s.App.Name</option>
+                                }
+                            </select>
+                        </label>
+                        @if (draft.ChosenApplicationId is not null)
+                        {
+                            <label class="field">Why
+                                <textarea rows="2" @bind="draft.OverrideReason" @bind:event="oninput" placeholder="e.g. the customer already runs it at their other sites"></textarea>
+                            </label>
+                        }
+                    }
+                    else
+                    {
+                        <button class="btn sm no-print" @onclick="() => choosing = true">Choose a different application…</button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public string CategoryName { get; set; } = "";
+    [Parameter] public int? Id { get; set; }
+
+    private static readonly FeatureImportance[] Levels =
+        [FeatureImportance.MustHave, FeatureImportance.Important, FeatureImportance.NiceToHave, FeatureImportance.NotNeeded];
+
+    private AppCategory? category;
+    private FitCheckDraft? draft;
+    private CapabilityMatrix? matrix;
+    private ComparisonSettings? settings;
+    private FitResult? cached;
+    private string? cachedKey;
+    private List<SiteProfile> profiles = [];
+    private List<TradingPartner> partners = [];
+    private List<FitCheckSummary> others = [];
+    private string? savedSnapshot, error, flash;
+    private bool notFound, saving, choosing;
+
+    private string Title => category is { } c ? PortfolioText.Label(c) : CategoryName;
+    private bool Dirty => draft is not null && Snapshot(draft) != savedSnapshot;
+
+    private static string Snapshot(FitCheckDraft d) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        d.Name, d.TradingPartnerId, d.SiteProfileId, d.Notes, d.ChosenApplicationId, d.OverrideReason,
+        Needs = d.Needs.Where(n => n.Value != FeatureImportance.NotNeeded).OrderBy(n => n.Key).Select(n => $"{n.Key}:{n.Value}").ToList(),
+    });
+
+    protected override async Task OnParametersSetAsync()
+    {
+        category = Enum.TryParse<AppCategory>(CategoryName, ignoreCase: true, out var c) && Enum.IsDefined(c) ? c : null;
+        if (category is not { } cat) return;
+        (notFound, error, flash, choosing) = (false, null, null, false);
+        if (Id is { } id)
+        {
+            var check = await Svc.GetFitCheckAsync(id);
+            if (check is null || check.Category != cat) { notFound = true; return; }
+            draft = FitCheckDraft.From(check);
+            savedSnapshot = Snapshot(draft);
+        }
+        else
+        {
+            draft = FitCheckDraft.New(cat);
+            savedSnapshot = null;
+        }
+        settings = await Svc.GetComparisonSettingsAsync(cat);
+        profiles = await Svc.GetSiteProfilesAsync(cat);
+        partners = (await Svc.GetPartnersAsync()).OrderBy(p => p.Type != PartnerType.Customer).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        others = (await Svc.GetFitChecksAsync(cat)).Where(o => o.Check.Id != Id).ToList();
+        await LoadMatrixAsync();
+    }
+
+    private async Task LoadMatrixAsync()
+    {
+        if (category is not { } cat || draft is null) return;
+        matrix = await Svc.GetCapabilityMatrixAsync(cat, profileId: draft.SiteProfileId);
+    }
+
+    /// <summary>The answer for the needs as they are now, worked out again only when they (or the matrix) change.</summary>
+    private FitResult? result
+    {
+        get
+        {
+            if (matrix is null || draft is null) return null;
+            var key = $"{matrix.GetHashCode()}|{string.Join(",", draft.Needs.OrderBy(n => n.Key).Select(n => $"{n.Key}:{n.Value}"))}";
+            if (key != cachedKey)
+                (cached, cachedKey) = (FitCheckEngine.Evaluate(matrix, draft.Needs, settings?.StandardApplicationId, settings?.SwitchMargin ?? FitRules.DefaultMargin), key);
+            return cached;
+        }
+    }
+
+    private void SetNeed(int featureId, FeatureImportance importance)
+    {
+        if (draft is null) return;
+        if (importance == FeatureImportance.NotNeeded) draft.Needs.Remove(featureId);
+        else draft.Needs[featureId] = importance;
+        flash = null;
+    }
+
+    private void OnCustomerPicked(ChangeEventArgs e)
+    {
+        if (draft is null) return;
+        draft.TradingPartnerId = int.TryParse(e.Value?.ToString(), out var v) && v > 0 ? v : null;
+        // A new check takes its name from the customer until it's named.
+        if (draft.IsNew && string.IsNullOrWhiteSpace(draft.Name) && partners.FirstOrDefault(p => p.Id == draft.TradingPartnerId) is { } p) draft.Name = p.Name;
+    }
+
+    private async Task OnProfilePickedAsync(ChangeEventArgs e)
+    {
+        if (draft is null) return;
+        draft.SiteProfileId = int.TryParse(e.Value?.ToString(), out var v) && v > 0 ? v : null;
+        await LoadMatrixAsync();
+    }
+
+    private void OnChosenPicked(ChangeEventArgs e)
+    {
+        if (draft is null) return;
+        draft.ChosenApplicationId = int.TryParse(e.Value?.ToString(), out var v) && v > 0 ? v : null;
+        if (draft.ChosenApplicationId is null) { draft.OverrideReason = null; choosing = false; }
+    }
+
+    private void CopyNeedsFrom(ChangeEventArgs e)
+    {
+        if (draft is null || !int.TryParse(e.Value?.ToString(), out var id) || others.FirstOrDefault(o => o.Check.Id == id) is not { } from) return;
+        draft.Needs = from.Check.Requirements.Where(r => r.Importance != FeatureImportance.NotNeeded).ToDictionary(r => r.FeatureId, r => r.Importance);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (draft is null || category is not { } cat) return;
+        (saving, error) = (true, null);
+        try
+        {
+            var wasNew = draft.IsNew;
+            var id = await Svc.SaveFitCheckAsync(draft);
+            draft.Id = id;
+            savedSnapshot = Snapshot(draft);
+            flash = "Saved";
+            if (wasNew) Nav.NavigateTo($"/capabilities/{cat}/fit/{id}", replace: true);
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (draft is null || draft.IsNew || Dirty) return;
+        error = null;
+        try { Nav.NavigateTo($"/portfolio/decisions/{await Svc.RecordFitDecisionAsync(draft.Id)}"); }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+
+    private async Task OnNavigatingAsync(LocationChangingContext context)
+    {
+        if (!Dirty || (draft?.IsNew == true && draft.Needs.Count == 0 && string.IsNullOrWhiteSpace(draft.Name))) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "This fit check has unsaved changes. Leave without saving?")) context.PreventNavigation();
+    }
+}

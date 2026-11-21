@@ -168,6 +168,7 @@ public class ApplicationDraft
     public LifecycleStatus Status { get; set; } = LifecycleStatus.Active;
     public Hosting Hosting { get; set; } = Hosting.SaaS;
     public decimal? AnnualCost { get; set; }
+    public int? MaxUsers { get; set; }
     public int? BusinessFit { get; set; }
     public int? TechnicalFit { get; set; }
     public DateOnly? GoLiveDate { get; set; }
@@ -180,7 +181,7 @@ public class ApplicationDraft
     {
         Id = a.Id, Name = a.Name, Description = a.Description, Category = a.Category, VendorId = a.VendorId,
         ContractId = a.ContractId, ProductId = a.ProductId, BusinessOwnerId = a.BusinessOwnerId, TechnicalOwnerId = a.TechnicalOwnerId,
-        Criticality = a.Criticality, Status = a.Status, Hosting = a.Hosting, AnnualCost = a.AnnualCost,
+        Criticality = a.Criticality, Status = a.Status, Hosting = a.Hosting, AnnualCost = a.AnnualCost, MaxUsers = a.MaxUsers,
         BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit, GoLiveDate = a.GoLiveDate, RetireDate = a.RetireDate, Notes = a.Notes,
     };
 
@@ -190,6 +191,7 @@ public class ApplicationDraft
         if (Name.Trim().Length > PortfolioRules.MaxNameLength) return $"Name can be at most {PortfolioRules.MaxNameLength} characters.";
         if (BusinessFit is < 1 or > 5 || TechnicalFit is < 1 or > 5) return "Fit scores go from 1 to 5.";
         if (AnnualCost is < 0) return "Annual cost can't be negative.";
+        if (MaxUsers is < 0 or > LicenseRules.MaxUsersLimit) return "Max users must be between 0 and 10,000,000.";
         if (GoLiveDate is { } g && RetireDate is { } r && r < g) return "Retire date can't be before the go-live date.";
         if (ContractId is not null && VendorId is null) return "Choose the vendor before choosing a contract.";
         return null;
@@ -209,6 +211,7 @@ public class ApplicationDraft
         a.Status = Status;
         a.Hosting = Hosting;
         a.AnnualCost = AnnualCost;
+        a.MaxUsers = MaxUsers;
         a.BusinessFit = BusinessFit;
         a.TechnicalFit = TechnicalFit;
         a.GoLiveDate = GoLiveDate;

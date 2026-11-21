@@ -106,6 +106,8 @@ public class Application
     public Hosting Hosting { get; set; } = Hosting.SaaS;
     /// <summary>This application's share of the cost per year (one contract can cover several applications).</summary>
     public decimal? AnnualCost { get; set; }
+    /// <summary>How many users the license allows; user audits are compared with it.</summary>
+    public int? MaxUsers { get; set; }
     /// <summary>1–5: how well it serves the business.</summary>
     public int? BusinessFit { get; set; }
     /// <summary>1–5: how sound it is technically (supportability, integration, security).</summary>
@@ -118,6 +120,7 @@ public class Application
 
     public List<ApplicationSupportContact> SupportContacts { get; set; } = new();
     public List<ApplicationInitiative> Initiatives { get; set; } = new();
+    public List<UserAudit> UserAudits { get; set; } = new();
 
     public DateOnly? RenewalDate => Contract?.RenewalDate;
     public DateOnly? NoticeDeadline => Contract?.NoticeDeadline;

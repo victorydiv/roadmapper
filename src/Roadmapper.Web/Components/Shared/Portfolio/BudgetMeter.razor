@@ -1,0 +1,30 @@
+@* A bar showing how much of a budget (or a license limit) is used: blue when fine, amber when nearly used, red when over. *@
+<span class="budget-meter @Css" title="@Title">
+    <span class="fill" style="width:@Width.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></span>
+    @if (Used > Limit && Limit > 0)
+    {
+        <span class="limit" style="left:@LimitAt.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></span>
+    }
+</span>
+
+@code {
+    [Parameter] public decimal Limit { get; set; }
+    [Parameter] public decimal Used { get; set; }
+    /// <summary>"ok", "near", "over" or "low" (under-used).</summary>
+    [Parameter] public string Css { get; set; } = "ok";
+    [Parameter] public string? Title { get; set; }
+
+    // Over the limit, the bar is full and a tick marks where the limit was.
+    private decimal Width => Limit <= 0 ? (Used > 0 ? 100 : 0) : Math.Clamp(Used / Limit * 100, 0, 100);
+    private decimal LimitAt => Math.Round(Limit / Used * 100, 1);
+
+    public static string CssOf(BudgetState s) => s switch { BudgetState.Over => "over", BudgetState.Near => "near", _ => "ok" };
+
+    public static string CssOf(LicenseState s) => s switch
+    {
+        LicenseState.Over => "over",
+        LicenseState.AtLimit or LicenseState.Near => "near",
+        LicenseState.Underused => "low",
+        _ => "ok",
+    };
+}

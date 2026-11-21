@@ -1,0 +1,267 @@
+@* A SOW's billing, for a SOW written here or one uploaded to a development project: what has been spent against its budget,
+   overall and by category, and the entries. Entries save as they're added, separately from the SOW or project. *@
+@inject PortfolioService Svc
+
+<div class="card stack" id="billing">
+    <div class="row">
+        <h2 style="margin:0">Billing</h2>
+        <span class="muted small">@(Target.Kind == BillingKind.Sow
+            ? "What has been spent on this project, against the SOW's budget (its one-time costs plus a year of annual costs, as last saved)."
+            : "What has been spent on this project, against its cost breakdown in the development pipeline, as last saved.")</span>
+    </div>
+
+    @if (sheet is null || spend is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else
+    {
+        <div class="bill-head">
+            <div class="bill-figures">
+                <div><span class="tile-label">Budget</span><b>@PortfolioUi.Money(spend.Budget)</b></div>
+                <div><span class="tile-label">Spent</span><b class="@StateClass(spend.State)">@PortfolioUi.Money(spend.Spent)</b></div>
+                <div>
+                    <span class="tile-label">@(spend.Remaining < 0 ? "Over by" : "Remaining")</span>
+                    <b class="@StateClass(spend.State)">@PortfolioUi.Money(Math.Abs(spend.Remaining))</b>
+                </div>
+                @if (spend.BudgetHours > 0 || spend.HoursUsed > 0)
+                {
+                    <div title="Labor hours billed against the labor hours on the SOW">
+                        <span class="tile-label">Labor hours</span>
+                        <b class="@StateClass(spend.HoursState)">@spend.HoursUsed.ToString("#,0.##") / @spend.BudgetHours.ToString("#,0.##")</b>
+                    </div>
+                }
+            </div>
+            <div class="bill-meter">
+                <BudgetMeter Limit="spend.Budget" Used="spend.Spent" Css="@BudgetMeter.CssOf(spend.State)" Title="@MeterTitle" />
+                <span class="small @StateClass(spend.State)">@(spend.Percent is { } p ? $"{p:0.#}% spent" : spend.Spent > 0 ? $"No budget on the {Noun}" : "")</span>
+                <span class="badge bstate-@spend.State">@SowBillingRules.Label(spend.State)</span>
+            </div>
+        </div>
+
+        @if (spend.State == BudgetState.Over && spend.Budget > 0)
+        {
+            <div class="alert">Over budget by <b>@PortfolioUi.Money(-spend.Remaining)</b> (@spend.Percent?.ToString("0.#")% of the @Noun). Consider a change order.</div>
+        }
+        else if (spend.State == BudgetState.Near)
+        {
+            <div class="alert warn">@spend.Percent?.ToString("0.#")% of the budget is spent; @PortfolioUi.Money(spend.Remaining) is left.</div>
+        }
+        @if (spend.State != BudgetState.Over && spend.OverRows.Any())
+        {
+            <div class="alert warn">Over in @string.Join(", ", spend.OverRows.Select(r => r.Label)), though the @Noun as a whole isn't.</div>
+        }
+
+        @if (spend.Rows.Count > 0)
+        {
+            <table class="tree bill-cats">
+                <thead><tr><th>Category</th><th class="num">Budget</th><th class="num">Spent</th><th class="num">Remaining</th><th style="width:30%"></th><th class="num">Hours</th></tr></thead>
+                <tbody>
+                    @foreach (var r in spend.Rows)
+                    {
+                        <tr>
+                            <td>@r.Label</td>
+                            <td class="num">@(r.Budget == 0 ? "–" : PortfolioUi.Money(r.Budget))</td>
+                            <td class="num @StateClass(r.State)">@PortfolioUi.Money(r.Spent)</td>
+                            <td class="num @StateClass(r.State)">@(r.Remaining < 0 ? $"−{PortfolioUi.Money(-r.Remaining)}" : PortfolioUi.Money(r.Remaining))</td>
+                            <td>
+                                <div class="progress-cell">
+                                    <BudgetMeter Limit="r.Budget" Used="r.Spent" Css="@BudgetMeter.CssOf(r.State)" />
+                                    <span>@(r.Percent is { } rp ? $"{rp:0}%" : $"not on the {Noun}")</span>
+                                </div>
+                            </td>
+                            <td class="num small">@(r.BudgetHours > 0 || r.HoursUsed > 0 ? $"{r.HoursUsed:#,0.##} / {r.BudgetHours:#,0.##}" : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+
+        <div class="bill-form">
+            <label class="field">Date
+                <InputDate @bind-Value="entry.BilledOn" />
+            </label>
+            <label class="field">Category
+                <select @bind="entry.CategoryKey" @bind:after="SuggestAmount">
+                    @foreach (var c in sheet.Categories.OrderBy(c => c.Budget > 0 ? 0 : 1))
+                    {
+                        <option value="@c.Key">@c.Label@(c.Budget > 0 ? "" : $" (not on the {Noun})")</option>
+                    }
+                </select>
+            </label>
+            <label class="field" style="flex:2;min-width:180px">Description
+                <input @bind="entry.Description" @bind:event="oninput" placeholder="e.g. Cleo invoice, October hours" />
+            </label>
+            <label class="field" title="Hours billed, for labor">Hours
+                <input type="number" min="0" step="0.25" style="width:6rem" @bind="entry.Hours" @bind:after="SuggestAmount" />
+            </label>
+            <label class="field" title="@(Rate is { } rt ? $"At {PortfolioUi.Money(rt)}/hour for this category, unless you type an amount" : "Negative for a credit")">Amount ($)
+                <input type="number" step="0.01" style="width:8rem" @bind="entry.Amount" @bind:after="() => amountTyped = true" />
+            </label>
+            <label class="field">Invoice / ref.
+                <input @bind="entry.Reference" style="width:8rem" placeholder="optional" />
+            </label>
+            <label class="field" style="flex:1;min-width:140px">Note
+                <input @bind="entry.Note" placeholder="optional" />
+            </label>
+            <div class="row nowrap" style="align-self:flex-end">
+                <button class="btn primary" disabled="@(busy || string.IsNullOrWhiteSpace(entry.Description) || entry.Amount is null)" @onclick="SaveEntryAsync">@(entry.IsNew ? "Add" : "Save")</button>
+                @if (!entry.IsNew)
+                {
+                    <button class="btn" @onclick="ResetForm">Cancel</button>
+                }
+            </div>
+        </div>
+        @if (error is not null)
+        {
+            <div class="alert">@error</div>
+        }
+
+        @if (sheet.Entries.Count == 0)
+        {
+            <div class="muted small">Nothing billed yet. Add invoices, timesheets or purchases as they come in.</div>
+        }
+        else
+        {
+            <div class="table-wrap">
+                <table class="tree">
+                    <thead><tr><th>Date</th><th>Category</th><th>Description</th><th class="num">Hours</th><th class="num">Amount</th><th class="num" title="Spent so far, up to and including this entry">Running total</th><th>Ref.</th><th>Note</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var (b, running) in Running)
+                        {
+                            <tr class="@(entry.Id == b.Id ? "selected" : "")">
+                                <td class="nowrap small">@PortfolioUi.Date(b.BilledOn)</td>
+                                <td class="small">@CategoryLabel(b)</td>
+                                <td style="white-space:normal">@b.Description</td>
+                                <td class="num">@b.Hours?.ToString("#,0.##")</td>
+                                <td class="num">@PortfolioUi.Money(b.Amount)</td>
+                                <td class="num small @(spend.Budget > 0 && running > spend.Budget ? "overdue" : "")">@PortfolioUi.Money(running)</td>
+                                <td class="mono small">@b.Reference</td>
+                                <td class="small muted" style="white-space:normal">@b.Note</td>
+                                <td class="nowrap">
+                                    @if (deletingId == b.Id)
+                                    {
+                                        <button class="btn sm danger" @onclick="() => DeleteAsync(b.Id)">Delete</button>
+                                        <button class="btn sm" @onclick="() => deletingId = null">Keep</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn sm" @onclick="() => Edit(b)">Edit</button>
+                                        <button class="btn sm danger" @onclick="() => deletingId = b.Id">Delete</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public BillingTarget Target { get; set; }
+    /// <summary>Changes when the SOW or project is saved, so the budget is reloaded.</summary>
+    [Parameter] public int Version { get; set; }
+    [Parameter] public int WarnPercent { get; set; } = SowBillingRules.DefaultWarnPercent;
+    /// <summary>Called after an entry is added, changed or deleted.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private BillingSheet? sheet;
+    private SowSpend? spend;
+    private SowBillingDraft entry = new();
+    private string? error;
+    private bool busy, amountTyped;
+    private int? deletingId;
+    private string loadedKey = "";
+
+    private string Noun => Target.Kind == BillingKind.Sow ? "SOW" : "project";
+
+    private decimal? Rate => sheet?.Categories.FirstOrDefault(c => c.Key == entry.CategoryKey)?.Rate;
+
+    private string CategoryLabel(SowBillingEntry b) =>
+        sheet?.Categories.FirstOrDefault(c => c.Key == b.CategoryKey)?.Label ?? b.DevCategory?.Name ?? "Other";
+
+    private string MeterTitle => spend is null ? "" : $"{PortfolioUi.Money(spend.Spent)} of {PortfolioUi.Money(spend.Budget)}; amber from {WarnPercent}%";
+
+    /// <summary>Entries newest first, each with the total spent up to it (by date).</summary>
+    private IEnumerable<(SowBillingEntry Entry, decimal Running)> Running
+    {
+        get
+        {
+            var chrono = sheet!.Entries.OrderBy(b => b.BilledOn).ThenBy(b => b.Id).ToList();
+            var totals = new Dictionary<int, decimal>();
+            var sum = 0m;
+            foreach (var b in chrono) totals[b.Id] = sum += b.Amount;
+            return chrono.AsEnumerable().Reverse().Select(b => (b, totals[b.Id]));
+        }
+    }
+
+    private static string StateClass(BudgetState s) => s switch { BudgetState.Over => "overdue", BudgetState.Near => "due-soon", _ => "" };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = $"{Target.Kind}|{Target.Id}|{Version}|{WarnPercent}";
+        if (key == loadedKey) return;
+        loadedKey = key;
+        await LoadAsync();
+        if (entry.IsNew && entry.BilledOn == default) ResetForm();
+    }
+
+    private async Task LoadAsync()
+    {
+        sheet = await Svc.GetBillingAsync(Target);
+        spend = sheet?.Spend(WarnPercent);
+    }
+
+    private string DefaultCategory => spend?.Rows.FirstOrDefault(r => r.Budget > 0)?.Key ?? sheet?.Categories.FirstOrDefault(c => c.IsLabor)?.Key ?? sheet?.Categories.FirstOrDefault()?.Key ?? "";
+
+    private void ResetForm()
+    {
+        entry = new SowBillingDraft { Target = Target, BilledOn = Svc.Today, CategoryKey = DefaultCategory };
+        amountTyped = false;
+        error = null;
+    }
+
+    /// <summary>Prices billed hours at the category's hourly rate, until an amount is typed.</summary>
+    private void SuggestAmount()
+    {
+        if (amountTyped) return;
+        entry.Amount = entry.Hours is > 0 && Rate is { } rate ? Math.Round(entry.Hours.Value * rate, 2, MidpointRounding.AwayFromZero) : entry.Amount;
+    }
+
+    private void Edit(SowBillingEntry b)
+    {
+        entry = SowBillingDraft.From(b);
+        amountTyped = true;
+        deletingId = null;
+        error = null;
+    }
+
+    private async Task SaveEntryAsync()
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            entry.Target = Target;
+            await Svc.SaveSowBillingAsync(entry);
+            await LoadAsync();
+            var last = entry;
+            entry = new SowBillingDraft { Target = Target, BilledOn = last.BilledOn, CategoryKey = last.CategoryKey };
+            amountTyped = false;
+            await Changed.InvokeAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        deletingId = null;
+        await Svc.DeleteSowBillingAsync(id);
+        if (entry.Id == id) ResetForm();
+        await LoadAsync();
+        await Changed.InvokeAsync();
+    }
+}

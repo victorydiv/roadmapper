@@ -50,6 +50,8 @@ public class Sow
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public List<SowLine> Lines { get; set; } = [];
+    /// <summary>What has been billed against it; see <see cref="SowBillingRules.Spend"/>.</summary>
+    public List<SowBillingEntry> Billing { get; set; } = [];
 
     public SowTotals Totals => SowRules.Totals(Lines);
 }
@@ -115,6 +117,8 @@ public class SowSettings
     public string? DefaultScope { get; set; } = SowRules.DefaultScopeText;
     public string? DefaultAssumptions { get; set; } = SowRules.DefaultAssumptionsText;
     public string? DefaultSchedule { get; set; } = SowRules.DefaultScheduleText;
+    /// <summary>A SOW's budget shows as nearly spent once billing reaches this percentage of it.</summary>
+    public int BudgetWarnPercent { get; set; } = SowBillingRules.DefaultWarnPercent;
 }
 
 /// <summary>One row of a SOW's cost table.</summary>
@@ -426,16 +430,19 @@ public class SowSettingsDraft
     public string? DefaultScope { get; set; }
     public string? DefaultAssumptions { get; set; }
     public string? DefaultSchedule { get; set; }
+    public int BudgetWarnPercent { get; set; } = SowBillingRules.DefaultWarnPercent;
 
     public static SowSettingsDraft From(SowSettings s) => new()
     {
         ExpirationDays = s.ExpirationDays, DefaultManager = s.DefaultManager, Signatories = s.Signatories, CostFootnote = s.CostFootnote,
         Agreement = s.Agreement, DefaultScope = s.DefaultScope, DefaultAssumptions = s.DefaultAssumptions, DefaultSchedule = s.DefaultSchedule,
+        BudgetWarnPercent = s.BudgetWarnPercent,
     };
 
     public string? Validate()
     {
         if (ExpirationDays is < 0 or > 3650) return "Expiration must be between 0 and 3,650 days (0 means no expiration date).";
+        if (BudgetWarnPercent is < 1 or > 100) return "The budget warning must be between 1% and 100%.";
         if (DefaultManager?.Trim().Length > PortfolioRules.MaxNameLength) return $"The SOW manager's name can be at most {PortfolioRules.MaxNameLength} characters.";
         if (SowRules.SignatoryList(Signatories).Count == 0) return "Name at least one Kenco company that signs.";
         if (SowRules.SignatoryList(Signatories).Any(s => s.Length > PortfolioRules.MaxNameLength)) return $"A signatory can be at most {PortfolioRules.MaxNameLength} characters.";
@@ -454,5 +461,6 @@ public class SowSettingsDraft
         s.DefaultScope = DraftText.Clean(DefaultScope);
         s.DefaultAssumptions = DraftText.Clean(DefaultAssumptions);
         s.DefaultSchedule = DraftText.Clean(DefaultSchedule);
+        s.BudgetWarnPercent = BudgetWarnPercent;
     }
 }

@@ -16,9 +16,21 @@
             {
                 <div class="alert">@error</div>
             }
-            @if (justCreated)
+            @if (justCreated && draft.SowId is not null)
             {
-                <div class="card" style="background:var(--accent-soft)">Saved. Upload the SOW (or link it) under <b>SOW &amp; documents</b> below.</div>
+                <div class="card" style="background:var(--accent-soft)">Saved. The project is in the @ProductName development pipeline, linked to its SOW; billing is still recorded on the SOW.</div>
+            }
+            else if (justCreated)
+            {
+                <div class="card" style="background:var(--accent-soft)">Saved. Upload the SOW (or link it) under <b>SOW &amp; documents</b> below. It's then listed with every other SOW under <a href="/sows">SOWs</a>, where billing is recorded against the cost breakdown.</div>
+            }
+            else if (draft.IsNew && draft.SowId is not null)
+            {
+                <div class="card" style="background:var(--accent-soft)">Filled in from SOW <b>@draft.SowLabel</b>: its one-time costs are the cost breakdown. Check each line's category, then save.</div>
+            }
+            @if (!draft.IsNew && draft.SowId is { } fromSow)
+            {
+                <div class="small muted">Created from SOW <a href="/sows/@fromSow">@draft.SowLabel</a>.</div>
             }
             <div class="row" style="align-items:flex-end;flex-wrap:wrap">
                 <label class="field" style="flex:2;min-width:240px">Project name
@@ -158,11 +170,31 @@
 
             @if (draft.IsNew)
             {
-                <div class="muted small">Save the project to upload or link its SOW.</div>
+                <div class="muted small">@(draft.SowId is null ? "Save the project to upload or link its SOW." : "Save the project to upload documents to it.")</div>
             }
             else
             {
                 <DocumentList Target="new DocumentTarget(DocumentTargetKind.DevProject, draft.Id)" ProductId="draft.ProductId" Name="@draft.Name" Title="@("SOW & documents")" CssClass="flat" />
+                <div class="row small dev-billing" style="flex-wrap:wrap">
+                    <b>Billing</b>
+                    @if (spend is { Entries: > 0 } sp)
+                    {
+                        <span class="progress-cell" title="@SowBillingRules.Label(sp.State)">
+                            <BudgetMeter Limit="sp.Budget" Used="sp.Spent" Css="@BudgetMeter.CssOf(sp.State)" />
+                            <span class="@(sp.State == BudgetState.Over ? "overdue" : sp.State == BudgetState.Near ? "due-soon" : "")">@PortfolioUi.Money(sp.Spent) of @PortfolioUi.Money(sp.Budget)@(sp.Percent is { } p ? $" ({p:0}%)" : "")</span>
+                        </span>
+                        <span class="badge bstate-@sp.State">@SowBillingRules.Label(sp.State)</span>
+                    }
+                    else
+                    {
+                        <span class="muted">Nothing billed yet.</span>
+                    }
+                    <span class="spacer"></span>
+                    @if (ShowBillingLink)
+                    {
+                        <a href="@draft.BillingTarget.Href#billing" title="Invoices and hours are recorded on the project's SOW page">Record billing on the SOW page →</a>
+                    }
+                </div>
                 @if (history is { Count: > 0 })
                 {
                     <details>
@@ -198,9 +230,12 @@
     [Parameter, EditorRequired] public DevProjectOptions Options { get; set; } = new([], [], [], []);
     /// <summary>Called with true when anything was saved or deleted.</summary>
     [Parameter] public EventCallback<bool> OnClose { get; set; }
+    /// <summary>False when the editor is opened from the project's SOW page, where the billing already is.</summary>
+    [Parameter] public bool ShowBillingLink { get; set; } = true;
 
     private DevProjectDraft draft = new();
     private List<PortfolioAuditEntry>? history;
+    private SowSpend? spend;
     private string? error;
     private bool saving, confirmDelete, changed, justCreated;
 
@@ -210,8 +245,12 @@
         await LoadHistoryAsync();
     }
 
-    private async Task LoadHistoryAsync() =>
+    private async Task LoadHistoryAsync()
+    {
         history = draft.IsNew ? null : await Svc.GetActivityAsync(PortfolioEntityType.DevProject, draft.Id);
+        if (!draft.IsNew && await Svc.GetBillingAsync(draft.BillingTarget) is { } sheet)
+            spend = sheet.Spend((await Svc.GetSowSettingsAsync()).BudgetWarnPercent);
+    }
 
     private void AddLine(DevCostCategory c) => draft.Lines.Add(new DevCostLineDraft { CategoryId = c.Id, Rate = c.DefaultRate });
 

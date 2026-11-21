@@ -1,4 +1,4 @@
-@page "/capabilities/{CategoryName}"
+﻿@page "/capabilities/{CategoryName}"
 @inject PortfolioService Svc
 @inject NavigationManager Nav
 
@@ -23,11 +23,23 @@ else
             </div>
         </div>
         <span class="spacer"></span>
+        @if (linked is { } lw)
+        {
+            <button class="btn" @onclick="() => linking = true"
+                    title="@($"Kept up to date: {lw.Path}" + (lw.LastWrittenAt is { } w ? $"\nLast updated {w.ToLocalTime():MMM d, h:mm tt}" : "") + (lw.LastError is { } le ? $"\n{le}" : ""))">
+                @(lw.LastError is null ? "☁ Linked file" : "⚠ Linked file")
+            </button>
+        }
+        else
+        {
+            <button class="btn" @onclick="() => linking = true" title="Keep an Excel copy up to date in a OneDrive or SharePoint folder">Link to OneDrive…</button>
+        }
         <a class="btn" href="@ExportHref" download>Export to Excel</a>
     </div>
 
     <nav class="tabs">
         <a class="@(View == "matrix" ? "active" : "")" href="@PortfolioUi.CapabilitiesHref(cat, null, Only)">Comparison matrix</a>
+        <a class="@(View == "fit" ? "active" : "")" href="@PortfolioUi.CapabilitiesHref(cat, "fit")" title="Which application fits a site best, given what it needs">Fit check</a>
         <a class="@(View == "heatmap" ? "active" : "")" href="@PortfolioUi.CapabilitiesHref(cat, "heatmap", Only)">Heat map</a>
         <a class="@(View == "customers" ? "active" : "")" href="@PortfolioUi.CapabilitiesHref(cat, "customers", Only)">Customers</a>
         <a class="@(View == "cost" ? "active" : "")" href="@PortfolioUi.CapabilitiesHref(cat, "cost", Only)">Cost</a>
@@ -52,6 +64,89 @@ else
     @if (matrix is null)
     {
         <p class="muted">Loading…</p>
+    }
+    else if (View == "fit")
+    {
+        <div class="card stack" style="margin-bottom:.75rem">
+            <div class="row" style="flex-wrap:wrap;gap:.6rem">
+                <b>Standard</b>
+                <select value="@stdId" @onchange="OnStandardPicked">
+                    <option value="0">— none —</option>
+                    @foreach (var a in matrix.Apps)
+                    {
+                        <option value="@a.Id">@a.Name</option>
+                    }
+                </select>
+                <span class="small">switch away from it only when another application fits</span>
+                <input type="number" min="0" max="@FitRules.MaxMargin" style="width:4.5rem" @bind="stdMargin" @bind:event="oninput" />
+                <span class="small">points better (out of 100)</span>
+                @if (stdId != (settings?.StandardApplicationId ?? 0) || stdMargin != (settings?.SwitchMargin ?? FitRules.DefaultMargin))
+                {
+                    <button class="btn sm primary" @onclick="SaveStandardAsync">Save</button>
+                }
+            </div>
+            <div class="muted small">
+                A fit check recommends the standard whenever it has every must-have, unless another application with every must-have scores at least that many points more.
+                Without a standard, the best fit wins. Scores come from the ratings on the comparison matrix.
+            </div>
+        </div>
+
+        <div class="row" style="margin-bottom:.5rem">
+            <h2 style="margin:0">Fit checks</h2>
+            <span class="muted small">Which @Title application fits a site best, given what it needs.</span>
+            <span class="spacer"></span>
+            <a class="btn primary" href="/capabilities/@cat/fit/new">+ New fit check</a>
+        </div>
+        @if (matrix.Features.Count == 0 || matrix.Apps.Count == 0)
+        {
+            <div class="card empty">A fit check needs features and rated applications. Add them on <a href="@PortfolioUi.CapabilitiesHref(cat, "features")">Features &amp; applications</a>, then rate them on the comparison matrix.</div>
+        }
+        else if (fitChecks is null)
+        {
+            <p class="muted">Loading…</p>
+        }
+        else if (fitChecks.Count == 0)
+        {
+            <div class="card empty">No fit checks yet. Start one for a customer or site: mark what it needs and Roadmapper points to the application that fits.</div>
+        }
+        else
+        {
+            <div class="card" style="padding:0">
+                <table class="tree fit-list">
+                    <thead><tr><th>Fit check</th><th>Customer</th><th>Answer</th><th class="num">Fit</th><th>Updated</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var fc in fitChecks)
+                        {
+                            var res = fc.Result;
+                            var top = res.Recommended is { } rec ? res.ScoreOf(rec.Id) : null;
+                            <tr>
+                                <td><a href="/capabilities/@cat/fit/@fc.Check.Id"><b>@fc.Check.Name</b></a>@if (fc.Check.SiteProfile is { } sp) { <span class="muted small"> · @sp.Name</span> }</td>
+                                <td>@(fc.Check.TradingPartner?.Name ?? "–")</td>
+                                <td>
+                                    <span class="fit-verdict fv-@res.Verdict">@res.Headline</span>
+                                    @if (fc.Check.ChosenApplication is { } ch) { <div class="small" title="@fc.Check.OverrideReason">Chosen instead: <b>@ch.Name</b></div> }
+                                    @if (fc.Changed) { <div class="small overdue" title="Ratings, features or the standard changed since it was saved">Answer changed since it was saved</div> }
+                                </td>
+                                <td class="num">@(top?.Rounded.ToString() ?? "–")</td>
+                                <td class="small nowrap">@fc.Check.UpdatedAt.ToLocalTime().ToString("MMM d, yyyy")</td>
+                                <td class="nowrap">
+                                    @if (deletingFitId == fc.Check.Id)
+                                    {
+                                        <button class="btn sm danger" @onclick="() => RunFitAsync(() => Svc.DeleteFitCheckAsync(fc.Check.Id))">Delete</button>
+                                        <button class="btn sm" @onclick="() => deletingFitId = null">Keep</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn sm" title="Start a new fit check with the same needs" @onclick="() => CopyFitAsync(fc.Check.Id)">Copy</button>
+                                        <button class="btn sm danger" @onclick="() => deletingFitId = fc.Check.Id">Delete</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
     }
     else if (View == "features")
     {
@@ -164,6 +259,8 @@ else
                 }
                 · Click a cell to assign or edit.
             </span>
+            <button class="btn sm" disabled="@(matrix.Apps.Count == 0)" title="Paste a list of customers and assign an application to all of them"
+                    @onclick="() => deploying = DeploymentDraft.New(cat, partnerId: DeploymentEditor.SeveralCustomers)">+ Add customers from a list</button>
             <button class="btn sm primary" disabled="@(matrix.Apps.Count == 0)" @onclick="() => deploying = DeploymentDraft.New(cat)">+ Assign application</button>
         </div>
         @if (matrix.Apps.Count == 0)
@@ -257,6 +354,13 @@ else
                 Which customers and sites use each @Title application. Customers are <a href="/portfolio/partners">trading partners</a>;
                 a customer's page lists everything assigned to it. “No site confirmed” means no live site is recorded, not that it isn't deployed anywhere.
             </div>
+            @if (inactiveCustomers.Count > 0)
+            {
+                <div class="muted small" style="margin-top:.25rem" title="@string.Join(", ", inactiveCustomers)">
+                    @inactiveCustomers.Count inactive customer@(inactiveCustomers.Count == 1 ? " isn't" : "s aren't") shown (@string.Join(", ", inactiveCustomers.Take(5))@(inactiveCustomers.Count > 5 ? ", …" : "")).
+                    Their entries are kept and come back if they're made active again in Trading partners.
+                </div>
+            }
         }
     }
     else if (View == "cost")
@@ -455,6 +559,7 @@ else
                             <th class="app @(picked.Contains(a.Id) ? "picked" : "")">
                                 <label class="pick" title="Select to compare"><input type="checkbox" checked="@picked.Contains(a.Id)" @onchange="() => TogglePick(a.Id)" /></label>
                                 <a href="/portfolio/applications/@a.Id">@a.Name</a>
+                                @if (a.Id == settings?.StandardApplicationId) { <div><span class="badge cheapest" title="The standard @Title application: fit checks recommend it unless another is clearly better">★ Standard</span></div> }
                                 @if (a.Application.Status != LifecycleStatus.Active) { <div><LifecycleBadge Status="a.Application.Status" /></div> }
                                 @if (a.Added) { <div><span class="badge added">@PortfolioText.Label(a.Application.Category)</span></div> }
                             </th>
@@ -539,6 +644,10 @@ else
     {
         <DeploymentEditor Draft="deploying" Choices="DeploymentChoices" Partners="partners" OnClose="OnDeployed" />
     }
+    @if (linking)
+    {
+        <LinkedWorkbookEditor Category="cat" OnClose="OnLinked" />
+    }
     @if (editingProfile is { } ep)
     {
         <SiteProfileEditor Draft="ep" OnClose="OnProfileSaved" />
@@ -576,12 +685,19 @@ else
     private AppCategory? loadedCategory;
     private CustomerMatrix? customers;
     private List<TradingPartner> partners = [];
+    private List<string> inactiveCustomers = [];
     private DeploymentDraft? deploying;
     private string customerShow = "all", customerSearch = "";
+    private LinkedWorkbook? linked;
+    private bool linking;
+    private ComparisonSettings? settings;
+    private int stdId, stdMargin = FitRules.DefaultMargin;
+    private List<FitCheckSummary>? fitChecks;
+    private int? deletingFitId;
     /// <summary>Applications ticked on the matrix, to compare.</summary>
     private readonly HashSet<int> picked = [];
 
-    private string View => ViewParam is "heatmap" or "features" or "cost" or "customers" ? ViewParam : "matrix";
+    private string View => ViewParam is "heatmap" or "features" or "cost" or "customers" or "fit" ? ViewParam : "matrix";
     private string? ViewKey => View == "matrix" ? null : View;
     /// <summary>The applications the comparison is narrowed to, from the address (null: all).</summary>
     private IReadOnlyList<int>? Only => CapabilityMatrix.ParseIds(AppsParam);
@@ -607,13 +723,46 @@ else
         if (profileId > 0 && profiles.All(p => p.Id != profileId)) profileId = -1;
         trial.Category = cat;
         matrix = await Svc.GetCapabilityMatrixAsync(cat, includeRetired, profileId > 0 ? profileId : null, profileId == 0 ? trial.ToProfile() : null,
-            View == "features" ? null : Only);
+            View is "features" or "fit" ? null : Only);
         if (profileId < 0 && matrix.Site.Id > 0) profileId = matrix.Site.Id;
         if (View == "customers") await LoadCustomersAsync();
+        linked = await Svc.GetLinkedWorkbookAsync(cat);
+        settings = await Svc.GetComparisonSettingsAsync(cat);
+        (stdId, stdMargin) = (settings.StandardApplicationId ?? 0, settings.SwitchMargin);
+        fitChecks = View == "fit" ? await Svc.GetFitChecksAsync(cat) : null;
         var inMatrix = matrix.Apps.Select(a => a.Id).ToHashSet();
         others = (await Svc.GetApplicationsAsync())
             .Where(a => a.Category != cat && !inMatrix.Contains(a.Id) && a.Status != LifecycleStatus.Retired)
             .OrderBy(a => a.Name).ToList();
+    }
+
+    private async Task OnLinked(bool changed)
+    {
+        linking = false;
+        if (category is { } cat) linked = await Svc.GetLinkedWorkbookAsync(cat);
+    }
+
+    private void OnStandardPicked(ChangeEventArgs e) => stdId = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+
+    private async Task SaveStandardAsync()
+    {
+        if (category is not { } cat) return;
+        var (id, margin) = (stdId, stdMargin);
+        await RunAsync(() => Svc.SetComparisonStandardAsync(cat, id == 0 ? null : id, margin));
+    }
+
+    private async Task RunFitAsync(Func<Task> action)
+    {
+        deletingFitId = null;
+        await RunAsync(action);
+    }
+
+    private async Task CopyFitAsync(int id)
+    {
+        if (category is not { } cat) return;
+        error = null;
+        try { Nav.NavigateTo($"/capabilities/{cat}/fit/{await Svc.CopyFitCheckAsync(id)}"); }
+        catch (InvalidOperationException ex) { error = ex.Message; }
     }
 
     private async Task RunAsync(Func<Task> action)
@@ -723,6 +872,7 @@ else
         };
         customers = CustomerMatrix.Build(matrix.Apps.Select(a => a.Id).ToList(), await Svc.GetDeploymentsAsync(cat), statuses);
         partners = await Svc.GetPartnersAsync();
+        inactiveCustomers = await Svc.GetInactiveDeployedCustomersAsync(cat);
     }
 
     private async Task SetCustomerShow(string value)

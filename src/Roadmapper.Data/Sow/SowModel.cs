@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core;
 using Roadmapper.Core.Portfolio;
 
@@ -38,6 +38,23 @@ internal static class SowModel
             e.Ignore(l => l.Amount);
             e.HasOne(l => l.Sow).WithMany(s => s.Lines).HasForeignKey(l => l.SowId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(l => l.SowId);
+        });
+
+        b.Entity<SowBillingEntry>(e =>
+        {
+            // Billed against a written SOW or a development project's uploaded SOW, never both.
+            e.ToTable("SowBilling", t => t.HasCheckConstraint("CK_SowBilling_OneTarget", "(\"SowId\" IS NULL) <> (\"DevProjectId\" IS NULL)"));
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(30);
+            e.Property(x => x.Description).IsRequired().HasMaxLength(SowRules.MaxLineLength);
+            e.Property(x => x.Reference).HasMaxLength(SowBillingRules.MaxReferenceLength);
+            e.Property(x => x.Note).HasMaxLength(SowRules.MaxNoteLength);
+            e.HasOne(x => x.Sow).WithMany(s => s.Billing).HasForeignKey(x => x.SowId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.SowId);
+            e.HasOne(x => x.DevProject).WithMany(p => p.Billing).HasForeignKey(x => x.DevProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.DevProjectId);
+            // A cost category that has been billed can't be deleted.
+            e.HasOne(x => x.DevCategory).WithMany().HasForeignKey(x => x.DevCategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.DevCategoryId);
         });
 
         // The rate card starts with the rates from the SOW estimation template (v220815).
@@ -99,6 +116,7 @@ internal static class SowModel
             e.Property(s => s.Id).ValueGeneratedNever();
             e.Property(s => s.DefaultManager).HasMaxLength(PortfolioRules.MaxNameLength);
             e.Property(s => s.Signatories).IsRequired().HasMaxLength(SowRules.MaxTextLength);
+            e.Property(s => s.BudgetWarnPercent).HasDefaultValue(SowBillingRules.DefaultWarnPercent);
             foreach (var p in new[] { nameof(SowSettings.CostFootnote), nameof(SowSettings.Agreement), nameof(SowSettings.DefaultScope), nameof(SowSettings.DefaultAssumptions), nameof(SowSettings.DefaultSchedule) })
                 e.Property(p).HasMaxLength(SowRules.MaxTextLength);
             e.HasData(new SowSettings());

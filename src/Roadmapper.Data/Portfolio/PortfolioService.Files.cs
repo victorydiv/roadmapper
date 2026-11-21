@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core;
 using Roadmapper.Core.Exchange;
 using Roadmapper.Core.Portfolio;
@@ -100,17 +100,18 @@ public partial class PortfolioService
                 Id = p.Id, Name = p.Name, Type = p.Type, Status = p.Status, Importance = p.Importance, AccountCode = p.AccountCode,
                 EdiQualifier = p.EdiQualifier, EdiId = p.EdiId, GsId = p.GsId, RelationshipOwnerId = p.RelationshipOwnerId, Notes = p.Notes,
             }).ToList(),
-            Applications = (await db.Applications.AsNoTracking().Include(a => a.SupportContacts).Include(a => a.Initiatives).AsSplitQuery()
+            Applications = (await db.Applications.AsNoTracking().Include(a => a.SupportContacts).Include(a => a.Initiatives).Include(a => a.UserAudits).AsSplitQuery()
                 .OrderBy(a => a.Id).ToListAsync()).Select(a => new PfApplication
             {
                 Id = a.Id, Name = a.Name, Description = a.Description, Category = a.Category, VendorId = a.VendorId, ContractId = a.ContractId,
                 Roadmap = a.ProductId is { } pid ? productNames.GetValueOrDefault(pid) : null,
                 BusinessOwnerId = a.BusinessOwnerId, TechnicalOwnerId = a.TechnicalOwnerId, Criticality = a.Criticality, Status = a.Status,
-                Hosting = a.Hosting, AnnualCost = a.AnnualCost, BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit,
+                Hosting = a.Hosting, AnnualCost = a.AnnualCost, MaxUsers = a.MaxUsers, BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit,
                 GoLiveDate = a.GoLiveDate, RetireDate = a.RetireDate, Notes = a.Notes,
                 Support = a.SupportContacts.Select(s => new PfSupport(s.ContactId, s.Role, s.Note)).ToList(),
                 Initiatives = a.Initiatives.Where(l => index.RefOf(l.RoadmapItemId) is not null)
                     .Select(l => new PfInitiativeLink(index.RefOf(l.RoadmapItemId)!, l.ImpactType)).ToList(),
+                UserAudits = a.UserAudits.OrderBy(u => u.AuditedOn).ThenBy(u => u.Id).Select(u => new PfUserAudit(u.AuditedOn, u.UserCount, u.MaxUsers, u.Note)).ToList(),
             }).ToList(),
             Integrations = (await db.Integrations.AsNoTracking().Include(i => i.Risks).AsSplitQuery().OrderBy(i => i.Id).ToListAsync())
                 .Select(i => new PfIntegration
@@ -184,18 +185,28 @@ public partial class PortfolioService
                     l.Source, l.AsOf, l.Note, l.SortOrder)).ToList(),
             SiteProfiles = (await db.SiteProfiles.AsNoTracking().ToListAsync()).OrderBy(p => p.Category).ThenBy(p => p.Name)
                 .Select(p => new PfSiteProfile(p.Id, p.Category, p.Name, p.IsDefault, p.Users, p.Licenses, p.DockDoors, p.Assets, p.TransactionsPerMonth, p.Notes)).ToList(),
+            ComparisonSettings = (await db.ComparisonSettings.AsNoTracking().ToListAsync()).OrderBy(c => c.Category)
+                .Select(c => new PfComparisonSettings(c.Category, c.StandardApplicationId, c.SwitchMargin)).ToList(),
+            FitChecks = (await db.FitChecks.AsNoTracking().Include(f => f.Requirements).OrderBy(f => f.Id).ToListAsync()).Select(f => new PfFitCheck
+            {
+                Category = f.Category, Name = f.Name, PartnerId = f.TradingPartnerId, SiteProfileId = f.SiteProfileId, Notes = f.Notes,
+                ChosenApplicationId = f.ChosenApplicationId, OverrideReason = f.OverrideReason, CreatedAt = f.CreatedAt,
+                Needs = f.Requirements.OrderBy(r => r.FeatureId).Select(r => new PfFitNeed(r.FeatureId, r.Importance)).ToList(),
+            }).ToList(),
             Deployments = (await db.Deployments.AsNoTracking().ToListAsync())
                 .OrderBy(d => d.Category).ThenBy(d => d.ApplicationId).ThenBy(d => d.TradingPartnerId).ThenBy(d => d.Site)
                 .Select(d => new PfDeployment(d.Category, d.ApplicationId, d.TradingPartnerId, d.Site, d.Status, d.Since, d.Note)).ToList(),
             DevCostCategories = (await db.DevCostCategories.AsNoTracking().ToListAsync()).OrderBy(c => c.SortOrder).ThenBy(c => c.Id)
                 .Select(c => new PfDevCostCategory(c.Id, c.Name, c.DefaultRate, c.SortOrder)).ToList(),
-            DevProjects = (await db.DevProjects.AsNoTracking().Include(p => p.CostLines).OrderBy(p => p.Id).ToListAsync())
+            DevProjects = (await db.DevProjects.AsNoTracking().Include(p => p.CostLines).Include(p => p.Billing).AsSplitQuery().OrderBy(p => p.Id).ToListAsync())
                 .Where(p => productNames.ContainsKey(p.ProductId)).Select(p => new PfDevProject
                 {
                     Id = p.Id, Product = productNames[p.ProductId], Name = p.Name, Status = p.Status, Description = p.Description, Reference = p.Reference,
                     CustomerId = p.CustomerId, ApplicationId = p.ApplicationId, VendorId = p.VendorId,
-                    Item = p.RoadmapItemId is { } ri ? index.RefOf(ri) : null, TargetDate = p.TargetDate, CompletedOn = p.CompletedOn, CreatedAt = p.CreatedAt,
+                    Item = p.RoadmapItemId is { } ri ? index.RefOf(ri) : null, TargetDate = p.TargetDate, CompletedOn = p.CompletedOn, SowId = p.SowId, CreatedAt = p.CreatedAt,
                     Costs = p.CostLines.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(l => new PfDevCost(l.CategoryId, l.Hours, l.Rate, l.FixedAmount, l.Note)).ToList(),
+                    Billing = p.Billing.OrderBy(b => b.BilledOn).ThenBy(b => b.Id)
+                        .Select(b => new PfDevBilling(b.BilledOn, b.DevCategoryId ?? 0, b.Description, b.Hours, b.Amount, b.Reference, b.Note)).ToList(),
                 }).ToList(),
             Todos = (await db.Todos.AsNoTracking().OrderBy(t => t.Id).ToListAsync()).Select(t => new PfTodo
             {
@@ -208,17 +219,20 @@ public partial class PortfolioService
             {
                 ExpirationDays = ss.ExpirationDays, DefaultManager = ss.DefaultManager, Signatories = ss.Signatories, CostFootnote = ss.CostFootnote,
                 Agreement = ss.Agreement, DefaultScope = ss.DefaultScope, DefaultAssumptions = ss.DefaultAssumptions, DefaultSchedule = ss.DefaultSchedule,
+                BudgetWarnPercent = ss.BudgetWarnPercent,
             } : null,
             SowRates = (await db.SowRates.AsNoTracking().ToListAsync()).OrderBy(r => r.Category).ThenBy(r => r.SortOrder).ThenBy(r => r.Id)
                 .Select(r => new PfSowRate(r.Category, r.Frequency, r.Name, r.Rate, r.Unit, r.Note, r.IsActive, r.SortOrder)).ToList(),
-            Sows = (await db.Sows.AsNoTracking().Include(s => s.Lines).OrderBy(s => s.Id).ToListAsync()).Select(s => new PfSow
+            Sows = (await db.Sows.AsNoTracking().Include(s => s.Lines).Include(s => s.Billing).AsSplitQuery().OrderBy(s => s.Id).ToListAsync()).Select(s => new PfSow
             {
-                Number = s.Number, ProjectName = s.ProjectName, CustomerId = s.CustomerId, CustomerName = s.CustomerName, Site = s.Site, Manager = s.Manager,
+                Id = s.Id, Number = s.Number, ProjectName = s.ProjectName, CustomerId = s.CustomerId, CustomerName = s.CustomerName, Site = s.Site, Manager = s.Manager,
                 Status = s.Status, PreparedOn = s.PreparedOn, ExpiresOn = s.ExpiresOn, Overview = s.Overview, Scope = s.Scope,
                 DetailedDescription = s.DetailedDescription, Assumptions = s.Assumptions, Schedule = s.Schedule, IncludeCostDetail = s.IncludeCostDetail,
                 CreatedAt = s.CreatedAt,
                 Lines = s.Lines.OrderBy(l => l.SortOrder).ThenBy(l => l.Id)
                     .Select(l => new PfSowLine(l.Category, l.Frequency, l.Description, l.Quantity, l.Unit, l.Rate, l.Note)).ToList(),
+                Billing = s.Billing.OrderBy(b => b.BilledOn).ThenBy(b => b.Id)
+                    .Select(b => new PfSowBilling(b.BilledOn, b.Category, b.Description, b.Hours, b.Amount, b.Reference, b.Note)).ToList(),
             }).ToList(),
             History = (await db.PortfolioAuditEntries.AsNoTracking().OrderBy(a => a.Id).ToListAsync())
                 .Select(a => new PfHistory(a.EntityType, a.EntityId, a.EntityName, a.Action, a.Field, a.OldValue, a.NewValue, a.ChangedAt)).ToList(),
@@ -415,6 +429,7 @@ public partial class PortfolioService
                 Name = a.Name.Trim(), Description = a.Description, Category = a.Category, VendorId = vendorId, ContractId = contractId, ProductId = productId,
                 BusinessOwnerId = Map(contactMap, a.BusinessOwnerId), TechnicalOwnerId = Map(contactMap, a.TechnicalOwnerId),
                 Criticality = a.Criticality, Status = a.Status, Hosting = a.Hosting, AnnualCost = a.AnnualCost,
+                MaxUsers = a.MaxUsers is >= 0 and <= LicenseRules.MaxUsersLimit ? a.MaxUsers : null,
                 BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit, GoLiveDate = a.GoLiveDate, RetireDate = a.RetireDate, Notes = a.Notes,
                 CreatedAt = now, UpdatedAt = now,
             };
@@ -425,6 +440,13 @@ public partial class PortfolioService
         foreach (var (f, row) in newApps)
         {
             appMap[f.Id] = row.Id;
+            foreach (var u in f.UserAudits.Where(u => u.UserCount is >= 0 and <= LicenseRules.MaxUsersLimit))
+                db.UserAudits.Add(new UserAudit
+                {
+                    ApplicationId = row.Id, AuditedOn = u.AuditedOn, UserCount = u.UserCount,
+                    MaxUsers = u.MaxUsers is >= 0 and <= LicenseRules.MaxUsersLimit ? u.MaxUsers : null,
+                    Note = u.Note is { Length: > 0 } n ? (n.Length > SowRules.MaxNoteLength ? n[..SowRules.MaxNoteLength] : n) : null,
+                });
             foreach (var sc in f.Support.DistinctBy(x => (x.ContactId, x.Role)))
                 if (Map(contactMap, sc.ContactId) is { } cid)
                     db.ApplicationSupportContacts.Add(new ApplicationSupportContact { ApplicationId = row.Id, ContactId = cid, Role = sc.Role, Note = sc.Note });
@@ -610,7 +632,7 @@ public partial class PortfolioService
         // Development pipeline: cost categories (matched by name; a restore replaces the default ones) and projects
         // (matched by product and name on a merge). Projects for a product that isn't here are skipped.
         var categoryMap = new Dictionary<int, int>();
-        if (!merge && file.DevCostCategories.Count > 0 && !await db.DevCostLines.AnyAsync())
+        if (!merge && file.DevCostCategories.Count > 0 && !await db.DevCostLines.AnyAsync() && !await db.SowBilling.AnyAsync(b => b.DevCategoryId != null))
         {
             db.DevCostCategories.RemoveRange(await db.DevCostCategories.ToListAsync());
             await db.SaveChangesAsync();
@@ -669,6 +691,20 @@ public partial class PortfolioService
                 var l = new DevCostLine { SortOrder = n++ };
                 line.ApplyTo(l);
                 row.CostLines.Add(l);
+            }
+            foreach (var b in p.Billing)
+            {
+                if (!categoryMap.TryGetValue(b.CategoryId, out var bcid)) { result.Skipped.Add($"Billing “{b.Description}” on {p.Name} (its cost category isn't in the file)"); continue; }
+                var bill = new SowBillingDraft
+                {
+                    Target = BillingTarget.OfDevProject(0), CategoryKey = SowBillingRules.DevKey(bcid), BilledOn = b.BilledOn, Description = b.Description,
+                    Hours = b.Hours, Amount = b.Amount, Reference = b.Reference, Note = b.Note,
+                };
+                if (bill.Validate() is { } badBill) { result.Skipped.Add($"Billing “{b.Description}” on {p.Name} ({badBill})"); continue; }
+                var entry = new SowBillingEntry();
+                bill.ApplyTo(entry);
+                entry.DevProjectId = null;
+                row.Billing.Add(entry);
             }
             db.DevProjects.Add(row);
             newDevProjects.Add((p, row));
@@ -876,6 +912,41 @@ public partial class PortfolioService
         await db.SaveChangesAsync();
         result.Count("customer deployments", deploymentCount);
 
+        // Fit checks: a comparison's standard (kept on a merge when one is already set), then the checks, added
+        // unless the comparison already has one with the same name. Needs on features not brought in are dropped.
+        var settingsHere = await db.ComparisonSettings.ToListAsync();
+        foreach (var cs in file.ComparisonSettings)
+        {
+            if (FitRules.ValidateMargin(cs.SwitchMargin) is not null) continue;
+            var row = settingsHere.FirstOrDefault(x => x.Category == cs.Category);
+            if (row is { StandardApplicationId: not null }) continue;
+            row ??= db.ComparisonSettings.Add(new ComparisonSettings { Category = cs.Category }).Entity;
+            (row.StandardApplicationId, row.SwitchMargin, row.UpdatedAt) = (Map(appMap, cs.StandardApplicationId), cs.SwitchMargin, now);
+        }
+        await db.SaveChangesAsync();
+        var fitNames = (await db.FitChecks.AsNoTracking().Select(f => new { f.Category, f.Name }).ToListAsync())
+            .Select(f => (f.Category, f.Name.ToUpperInvariant())).ToHashSet();
+        var fitCount = 0;
+        foreach (var f in file.FitChecks)
+        {
+            if (!fitNames.Add((f.Category, f.Name.Trim().ToUpperInvariant()))) { result.Skipped.Add($"Fit check {f.Name} (already here)"); continue; }
+            var draft = new FitCheckDraft
+            {
+                Category = f.Category, Name = f.Name, TradingPartnerId = Map(partnerMap, f.PartnerId), SiteProfileId = Map(profileMap, f.SiteProfileId), Notes = f.Notes,
+                ChosenApplicationId = Map(appMap, f.ChosenApplicationId), OverrideReason = f.OverrideReason,
+            };
+            if (draft.ChosenApplicationId is null) draft.OverrideReason = null;
+            if (draft.Validate() is not null) { result.Skipped.Add($"Fit check {f.Name} (not valid)"); continue; }
+            var row = new FitCheck { CreatedAt = f.CreatedAt == default ? now : f.CreatedAt, UpdatedAt = now };
+            draft.ApplyTo(row);
+            foreach (var n in f.Needs.Where(n => n.Importance != FeatureImportance.NotNeeded).DistinctBy(n => n.FeatureId))
+                if (Map(featureMap, n.FeatureId) is { } fid) row.Requirements.Add(new FitRequirement { FeatureId = fid, Importance = n.Importance });
+            db.FitChecks.Add(row);
+            fitCount++;
+        }
+        await db.SaveChangesAsync();
+        result.Count("fit checks", fitCount);
+
         // Statements of work. A restore brings its settings, and its rate card replaces the standard one; a merge adds
         // rates not on the card (same category, frequency and name) and SOWs not already here (same number, project and customer).
         if (!merge && file.SowSettings is { } fs)
@@ -884,7 +955,7 @@ public partial class PortfolioService
             {
                 ExpirationDays = fs.ExpirationDays, DefaultManager = fs.DefaultManager, Signatories = fs.Signatories ?? SowRules.DefaultSignatories,
                 CostFootnote = fs.CostFootnote, Agreement = fs.Agreement, DefaultScope = fs.DefaultScope, DefaultAssumptions = fs.DefaultAssumptions,
-                DefaultSchedule = fs.DefaultSchedule,
+                DefaultSchedule = fs.DefaultSchedule, BudgetWarnPercent = fs.BudgetWarnPercent is >= 1 and <= 100 ? fs.BudgetWarnPercent : SowBillingRules.DefaultWarnPercent,
             };
             if (draft.Validate() is { } bad) result.Skipped.Add($"SOW settings ({bad})");
             else draft.ApplyTo(await db.SowSettings.FirstOrDefaultAsync() ?? db.SowSettings.Add(new SowSettings()).Entity);
@@ -907,15 +978,19 @@ public partial class PortfolioService
         await db.SaveChangesAsync();
         result.Count("SOW rates", rateCount);
 
-        var sows = (await db.Sows.AsNoTracking().Select(s => new { s.Number, s.ProjectName, s.CustomerName }).ToListAsync())
-            .Select(s => (s.Number, s.ProjectName, s.CustomerName)).ToList();
+        var sows = (await db.Sows.AsNoTracking().Select(s => new { s.Id, s.Number, s.ProjectName, s.CustomerName }).ToListAsync())
+            .Select(s => (Id: s.Id, s.Number, s.ProjectName, s.CustomerName)).ToList();
         var sowCount = 0;
+        var newSows = new List<(PfSow File, Sow Row)>();
+        var sowMap = new Dictionary<int, int>();
         foreach (var fsow in file.Sows)
         {
-            if (sows.Any(x => string.Equals(x.Number ?? "", fsow.Number?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)
+            var sameAt = sows.FindIndex(x => string.Equals(x.Number ?? "", fsow.Number?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)
                     && string.Equals(x.ProjectName, fsow.ProjectName.Trim(), StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(x.CustomerName, fsow.CustomerName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                    && string.Equals(x.CustomerName, fsow.CustomerName.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (sameAt >= 0)
             {
+                if (fsow.Id > 0 && sows[sameAt].Id > 0) sowMap[fsow.Id] = sows[sameAt].Id;
                 result.Skipped.Add($"SOW {fsow.ProjectName} (already here)");
                 continue;
             }
@@ -938,12 +1013,31 @@ public partial class PortfolioService
                 draft.Lines[i].ApplyTo(line, i);
                 row.Lines.Add(line);
             }
+            foreach (var b in fsow.Billing)
+            {
+                var bill = new SowBillingDraft
+                {
+                    BilledOn = b.BilledOn, Category = b.Category, Description = b.Description, Hours = b.Hours, Amount = b.Amount, Reference = b.Reference, Note = b.Note,
+                };
+                if (bill.Validate() is { } badBill) { result.Skipped.Add($"Billing “{b.Description}” on SOW {fsow.ProjectName} ({badBill})"); continue; }
+                var entry = new SowBillingEntry();
+                bill.ApplyTo(entry);
+                row.Billing.Add(entry);
+            }
             db.Sows.Add(row);
-            sows.Add((row.Number, row.ProjectName, row.CustomerName));
+            sows.Add((0, row.Number, row.ProjectName, row.CustomerName));
+            newSows.Add((fsow, row));
             sowCount++;
         }
         await db.SaveChangesAsync();
         result.Count("SOWs", sowCount);
+        foreach (var (f, row) in newSows) if (f.Id > 0) sowMap[f.Id] = row.Id;
+
+        // Projects created from a SOW: linked again, unless that SOW already has a project here.
+        var taken = (await db.DevProjects.Where(p => p.SowId != null).Select(p => p.SowId!.Value).ToListAsync()).ToHashSet();
+        foreach (var (p, row) in newDevProjects)
+            if (p.SowId is { } fileSowId && sowMap.TryGetValue(fileSowId, out var sid) && taken.Add(sid)) row.SowId = sid;
+        await db.SaveChangesAsync();
 
         // History, on a restore: re-pointed at the new ids. Entries for records that no longer exist keep id 0.
         if (!merge)

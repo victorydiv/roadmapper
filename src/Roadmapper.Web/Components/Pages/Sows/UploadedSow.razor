@@ -1,0 +1,159 @@
+@page "/sows/project/{Id:int}"
+@inject PortfolioService Svc
+@inject NavigationManager Nav
+
+@* A SOW uploaded to a development project: its documents, the project's cost breakdown (the budget) and its billing,
+   in the same place as a SOW written here. The project is edited here, in the same editor as in the development pipeline. *@
+
+<PageTitle>@(project?.Name ?? "SOW") · Roadmapper</PageTitle>
+
+@if (notFound)
+{
+    <div class="card empty">
+        <h2>SOW not found</h2>
+        <p>Its development project may have been deleted. <a href="/sows">Back to statements of work</a></p>
+    </div>
+}
+else if (project is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    var total = project.TotalCost;
+    <div class="product-header">
+        <div>
+            <div class="muted small"><a href="/sows">Statements of work</a> ›</div>
+            <h1>@project.Name</h1>
+            <div class="row small">
+                <span class="badge sow-uploaded" title="Uploaded to a development project, not written here">Uploaded SOW</span>
+                <DevStatusBadge Status="project.Status" />
+                @if (project.Reference is { Length: > 0 } r) { <span class="muted">Ref. @r</span> }
+                @if (project.Customer is { } c) { <span class="muted">· <a href="/portfolio/partners/@c.Id">@c.Name</a></span> }
+                @if (project.Product is { } pr) { <span class="muted">· @pr.Name development</span> }
+            </div>
+        </div>
+        <span class="spacer"></span>
+        @if (sowDoc is { } d)
+        {
+            <a class="btn" href="@PortfolioUi.DocumentHref(d)" target="_blank" title="@d.Title">Open the SOW</a>
+        }
+        <button class="btn" @onclick="OpenEditorAsync" title="Change the project's details and cost breakdown">Edit project</button>
+    </div>
+
+    <div class="sow-layout">
+        <div class="stack">
+            @if (sowDoc is null)
+            {
+                <div class="alert warn">No SOW document is attached to this project yet. Upload it or link it under <b>SOW &amp; documents</b>.</div>
+            }
+            <SowBillingPanel Target="BillingTarget.OfDevProject(project.Id)" Version="version" WarnPercent="warnPercent" />
+            <DocumentList Target="new DocumentTarget(DocumentTargetKind.DevProject, project.Id)" ProductId="project.ProductId" Name="@project.Name"
+                          Title="@("SOW & documents")" Changed="LoadAsync" />
+        </div>
+
+        <aside class="card stack sow-summary">
+            <div class="row">
+                <h2 style="margin:0">Budget</h2>
+                <span class="spacer"></span>
+                <button class="btn sm" @onclick="OpenEditorAsync" title="Change the cost breakdown">Change</button>
+            </div>
+            <div class="muted small">The project's cost breakdown in the development pipeline.</div>
+            @if (project.CostLines.Count == 0)
+            {
+                <div class="muted small">No costs entered yet, so there's no budget to compare billing with. Click <b>Change</b> to add the SOW's costs.</div>
+            }
+            else
+            {
+                <table class="tree">
+                    <thead><tr><th>Category</th><th class="num">Hours</th><th class="num">Amount</th></tr></thead>
+                    <tbody>
+                        @foreach (var g in project.CostLines.GroupBy(l => l.Category?.Name ?? "Other"))
+                        {
+                            var hours = g.Sum(l => l.Hours ?? 0);
+                            <tr>
+                                <td>@g.Key</td>
+                                <td class="num">@(hours == 0 ? "" : hours.ToString("#,0.##"))</td>
+                                <td class="num">@PortfolioUi.Money(g.Sum(l => l.Amount))</td>
+                            </tr>
+                        }
+                        <tr class="sow-total">
+                            <td><b>Total</b></td>
+                            <td class="num"><b>@(project.TotalHours == 0 ? "" : project.TotalHours.ToString("#,0.##"))</b></td>
+                            <td class="num"><b>@PortfolioUi.Money(total)</b></td>
+                        </tr>
+                    </tbody>
+                </table>
+            }
+            @if (project.TargetDate is { } t)
+            {
+                <div class="small muted">Target date @PortfolioUi.Date(t)@(project.CompletedOn is { } done ? $" · completed {PortfolioUi.Date(done)}" : "")</div>
+            }
+            @if (project.Product is { } prod)
+            {
+                <a class="small" href="@PortfolioUi.DevProjectHref(project.ProductId)">@prod.Name development pipeline →</a>
+            }
+        </aside>
+    </div>
+
+    @if (editing is { } ed && options is not null)
+    {
+        <DevProjectEditor Draft="ed" ProductName="@(project.Product?.Name ?? "")" Categories="categories" Options="options" ShowBillingLink="false" OnClose="OnEditorClosedAsync" />
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private DevProject? project;
+    private PortfolioDocument? sowDoc;
+    private int warnPercent = SowBillingRules.DefaultWarnPercent;
+    private bool notFound;
+    private int version;
+    private DevProjectDraft? editing;
+    private DevProjectOptions? options;
+    private List<DevCostCategory> categories = [];
+
+    /// <summary>Opens the project's editor over this page, so closing it comes back here.</summary>
+    private async Task OpenEditorAsync()
+    {
+        if (project is null) return;
+        categories = await Svc.GetDevCostCategoriesAsync();
+        options = await Svc.GetDevProjectOptionsAsync(project.ProductId);
+        editing = DevProjectDraft.From(project);
+    }
+
+    private async Task OnEditorClosedAsync(bool changed)
+    {
+        editing = null;
+        // Reload either way: documents may have been added from the editor without saving the project.
+        await LoadAsync();
+        if (project is null)
+        {
+            Nav.NavigateTo("/sows"); // deleted from the editor
+            return;
+        }
+        version++; // the budget may have changed
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        warnPercent = (await Svc.GetSowSettingsAsync()).BudgetWarnPercent;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        project = await Svc.GetDevProjectAsync(Id);
+        notFound = project is null;
+        if (project is null) return;
+        if (project.SowId is { } sowId && (await Svc.GetBillingAsync(BillingTarget.OfDevProject(Id)))?.Entries.Count is null or 0)
+        {
+            // Created from a SOW written here: that SOW's page is where its billing is.
+            Nav.NavigateTo($"/sows/{sowId}", replace: true);
+            return;
+        }
+        sowDoc = (await Svc.GetDocumentsAsync(new DocumentTarget(DocumentTargetKind.DevProject, Id), DocumentCategory.Sow))
+            .OrderByDescending(d => d.DocumentDate ?? DateOnly.FromDateTime(d.CreatedAt)).ThenByDescending(d => d.Id).FirstOrDefault();
+    }
+}

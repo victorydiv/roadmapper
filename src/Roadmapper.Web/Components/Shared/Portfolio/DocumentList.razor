@@ -47,6 +47,8 @@
     /// shows documents attached to any of them; <see cref="Target"/> comes first and is the default.
     /// </summary>
     [Parameter] public IReadOnlyList<DocumentTargetOption>? Targets { get; set; }
+    /// <summary>Called after a document is added, changed or removed here.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
 
     private List<PortfolioDocument>? documents;
     private DocumentDraft? editing;
@@ -77,6 +79,10 @@
     private async Task OnClosed(int? id)
     {
         editing = null;
-        if (id is not null) await LoadAsync();
+        if (id is not null)
+        {
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
     }
 }

@@ -1,46 +1,79 @@
-@page "/sows"
+﻿@page "/sows"
 @inject PortfolioService Svc
+@inject RoadmapService Roadmaps
 
 <PageTitle>Statements of work · Roadmapper</PageTitle>
 
 <div class="product-header">
     <div>
         <h1>Statements of work</h1>
-        <div class="muted small">Write a SOW, price it from the rate card, and print it as a Kenco-branded PDF for signature. This replaces the SOW estimation spreadsheet.</div>
+        <div class="muted small">
+            Every SOW in one place, with what has been billed against it: SOWs <b>written here</b> (priced from the rate card and printed as a Kenco-branded PDF)
+            and SOWs <b>uploaded</b> to a development project (the project's cost breakdown is the budget).
+        </div>
     </div>
     <span class="spacer"></span>
     <a class="btn" href="/sows/settings">Rates &amp; settings</a>
-    <a class="btn primary" href="/sows/new">+ New SOW</a>
+    <button class="btn" @onclick="() => choosingProduct = !choosingProduct" title="An uploaded SOW belongs to a development project in a product's pipeline">Upload a SOW…</button>
+    <a class="btn primary" href="/sows/new">+ Write a SOW</a>
 </div>
 
-@if (sows is null)
+@if (choosingProduct)
+{
+    <div class="card stack" style="margin-bottom:1rem">
+        <div class="row">
+            <b>Upload a SOW for which product?</b>
+            <span class="spacer"></span>
+            <button class="btn icon" title="Close" @onclick="() => choosingProduct = false">✕</button>
+        </div>
+        <div class="muted small">
+            An uploaded SOW belongs to a development project. Pick the product, add the project (or open an existing one), enter its cost breakdown, and upload the SOW
+            under <b>SOW &amp; documents</b>. It then appears here, and its billing is recorded on its SOW page.
+        </div>
+        <div class="row" style="flex-wrap:wrap;gap:.4rem">
+            @foreach (var p in products)
+            {
+                <a class="btn sm" href="@PortfolioUi.DevProjectHref(p.Id)?new=true">@p.Name</a>
+            }
+        </div>
+    </div>
+}
+
+@if (rows is null)
 {
     <p class="muted">Loading…</p>
 }
 else
 {
     <div class="tiles" style="margin-bottom:1rem">
-        <div class="card tile"><span class="tile-label">Drafts</span><span class="tile-value">@sows.Count(s => s.Status == SowStatus.Draft)</span></div>
-        <div class="card tile" title="Sent to the customer, not yet signed"><span class="tile-label">Awaiting signature</span><span class="tile-value">@sows.Count(s => s.Status == SowStatus.Sent)</span></div>
+        <div class="card tile"><span class="tile-label">Drafts</span><span class="tile-value">@rows.Count(s => s.Status == SowStatus.Draft)</span></div>
+        <div class="card tile" title="Sent to the customer, not yet signed"><span class="tile-label">Awaiting signature</span><span class="tile-value">@rows.Count(s => s.Status == SowStatus.Sent)</span></div>
         <div class="card tile"><span class="tile-label">Expired</span><span class="tile-value @(Expired > 0 ? "overdue" : "")">@Expired</span></div>
-        <div class="card tile" title="One-time total of the SOWs signed this year"><span class="tile-label">Signed this year</span><span class="tile-value">@PortfolioUi.MoneyShort(SignedThisYear)</span></div>
+        <div class="card tile" title="SOWs, written here or uploaded, whose billing is more than their budget"><span class="tile-label">Over budget</span><span class="tile-value @(OverBudget > 0 ? "overdue" : "")">@OverBudget</span></div>
+        <div class="card tile" title="Billed against every SOW, written here or uploaded"><span class="tile-label">Billed</span><span class="tile-value">@PortfolioUi.MoneyShort(rows.Sum(r => r.Spend.Spent))</span></div>
+        <div class="card tile" title="One-time total of the SOWs written here and signed this year"><span class="tile-label">Signed this year</span><span class="tile-value">@PortfolioUi.MoneyShort(SignedThisYear)</span></div>
     </div>
 
     <div class="toolbar">
         <div class="segmented">
-            <button class="@(show == "open" ? "on" : "")" @onclick='() => show = "open"' title="Drafts and SOWs awaiting signature">Open</button>
-            <button class="@(show == "approved" ? "on" : "")" @onclick='() => show = "approved"'>Signed</button>
+            <button class="@(show == "open" ? "on" : "")" @onclick='() => show = "open"' title="Drafts and SOWs awaiting signature; uploaded SOWs whose project is requested or quoted">Open</button>
+            <button class="@(show == "approved" ? "on" : "")" @onclick='() => show = "approved"' title="Signed SOWs; uploaded SOWs whose project is approved or further along">Signed</button>
             <button class="@(show == "all" ? "on" : "")" @onclick='() => show = "all"'>All</button>
         </div>
-        <input placeholder="Find a SOW, customer or site…" @bind="search" @bind:event="oninput" style="min-width:240px;width:auto" />
+        <div class="segmented">
+            <button class="@(source == "" ? "on" : "")" @onclick='() => source = ""'>Both</button>
+            <button class="@(source == "written" ? "on" : "")" @onclick='() => source = "written"'>Written here</button>
+            <button class="@(source == "uploaded" ? "on" : "")" @onclick='() => source = "uploaded"'>Uploaded</button>
+        </div>
+        <input placeholder="Find a SOW, customer, site or product…" @bind="search" @bind:event="oninput" style="min-width:240px;width:auto" />
     </div>
 
     @if (Visible.Count == 0)
     {
         <div class="card empty">
-            @if (sows.Count == 0)
+            @if (rows.Count == 0)
             {
-                <span>No SOWs yet. <a href="/sows/new">Write the first one →</a></span>
+                <span>No SOWs yet. <a href="/sows/new">Write the first one →</a> or upload one to a development project.</span>
             }
             else
             {
@@ -54,17 +87,21 @@ else
             <table class="tree">
                 <thead>
                     <tr>
-                        <th>SOW #</th><th>Project</th><th>Customer</th><th>Site</th><th>Status</th>
-                        <th class="num">One-time</th><th class="num">Annual</th><th>Prepared</th><th>Expires</th><th></th>
+                        <th title="The SOW number, or an uploaded SOW's project reference">SOW #</th><th>Project</th><th>Customer</th><th>Site / product</th><th>Status</th>
+                        <th class="num" title="For an uploaded SOW, its project's cost breakdown">One-time</th><th class="num">Annual</th>
+                        <th title="Billed against the budget">Spent</th><th title="Prepared, or the uploaded SOW's date">Date</th><th>Expires</th><th></th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var s in Visible)
                     {
-                        var totals = s.Totals;
+                        var sp = s.Spend;
                         <tr>
                             <td class="mono">@s.Number</td>
-                            <td style="white-space:normal;min-width:220px"><a href="/sows/@s.Id"><b>@s.ProjectName</b></a></td>
+                            <td style="white-space:normal;min-width:220px">
+                                <a href="@s.Target.Href"><b>@s.Project</b></a>
+                                @if (s.IsUploaded) { <span class="badge sow-uploaded" title="Uploaded to a development project">Uploaded</span> }
+                            </td>
                             <td>
                                 @if (s.CustomerId is { } cid)
                                 {
@@ -75,13 +112,47 @@ else
                                     @s.CustomerName
                                 }
                             </td>
-                            <td>@s.Site</td>
-                            <td><SowStatusBadge Status="s.Status" Expired="SowRules.IsExpired(s, today)" /></td>
-                            <td class="num">@PortfolioUi.Money(totals.OneTime)</td>
-                            <td class="num">@(totals.Annual == 0 ? "–" : PortfolioUi.Money(totals.Annual))</td>
-                            <td class="small">@PortfolioUi.Date(s.PreparedOn)</td>
-                            <td class="small @(SowRules.IsExpired(s, today) ? "overdue" : "")">@PortfolioUi.Date(s.ExpiresOn)</td>
-                            <td><a class="btn sm" href="/export/sows/@(s.Id).pdf" target="_blank" title="Open the PDF">PDF</a></td>
+                            <td>
+                                @if (s.IsUploaded && s.ProductId is { } pid)
+                                {
+                                    <a class="small" href="@PortfolioUi.DevProjectHref(pid)" title="The product's development pipeline">@s.ProductName</a>
+                                }
+                                else
+                                {
+                                    @s.Site
+                                    @if (s.HasProject && s.ProductId is { } lpid)
+                                    {
+                                        <div><a class="small" href="@PortfolioUi.DevProjectHref(lpid, s.ProjectId)" title="The development project this SOW became">→ @s.ProductName project</a></div>
+                                    }
+                                }
+                            </td>
+                            <td>
+                                @if (s.Status is { } st) { <SowStatusBadge Status="st" Expired="s.Expired" /> }
+                                else if (s.DevStatus is { } ds) { <DevStatusBadge Status="ds" /> }
+                            </td>
+                            <td class="num">@PortfolioUi.Money(s.OneTime)</td>
+                            <td class="num">@(s.Annual == 0 ? "–" : PortfolioUi.Money(s.Annual))</td>
+                            <td>
+                                @if (sp.Entries > 0)
+                                {
+                                    <a class="progress-cell" href="@s.Target.Href#billing" title="@PortfolioUi.Money(sp.Spent) of @PortfolioUi.Money(sp.Budget): @SowBillingRules.Label(sp.State)">
+                                        <BudgetMeter Limit="sp.Budget" Used="sp.Spent" Css="@BudgetMeter.CssOf(sp.State)" />
+                                        <span class="@(sp.State == BudgetState.Over ? "overdue" : sp.State == BudgetState.Near ? "due-soon" : "")">@(sp.Percent is { } p ? $"{p:0}%" : PortfolioUi.Money(sp.Spent))</span>
+                                    </a>
+                                }
+                            </td>
+                            <td class="small">@PortfolioUi.Date(s.Date)</td>
+                            <td class="small @(s.Expired ? "overdue" : "")">@PortfolioUi.Date(s.ExpiresOn)</td>
+                            <td>
+                                @if (s.IsUploaded)
+                                {
+                                    @if (s.Document is { } d) { <a class="btn sm" href="@PortfolioUi.DocumentHref(d)" target="_blank" title="@d.Title">Open</a> }
+                                }
+                                else
+                                {
+                                    <a class="btn sm" href="/export/sows/@(s.Target.Id).pdf" target="_blank" title="Open the PDF">PDF</a>
+                                }
+                            </td>
                         </tr>
                     }
                 </tbody>
@@ -90,8 +161,9 @@ else
                     <tfoot>
                         <tr>
                             <td colspan="5"><b>@Visible.Count SOWs</b></td>
-                            <td class="num"><b>@PortfolioUi.Money(Visible.Sum(s => s.Totals.OneTime))</b></td>
-                            <td class="num"><b>@PortfolioUi.Money(Visible.Sum(s => s.Totals.Annual))</b></td>
+                            <td class="num"><b>@PortfolioUi.Money(Visible.Sum(s => s.OneTime))</b></td>
+                            <td class="num"><b>@PortfolioUi.Money(Visible.Sum(s => s.Annual))</b></td>
+                            <td class="small"><b>@PortfolioUi.Money(Visible.Sum(s => s.Spend.Spent))</b> billed</td>
                             <td colspan="3"></td>
                         </tr>
                     </tfoot>
@@ -102,31 +174,43 @@ else
 }
 
 @code {
-    private List<Sow>? sows;
-    private string show = "open", search = "";
+    private List<SowRegisterRow>? rows;
+    private List<ProductSummary> products = [];
+    private string show = "all", source = "", search = "";
     private DateOnly today;
+    private bool choosingProduct;
 
-    private int Expired => (sows ?? []).Count(s => SowRules.IsExpired(s, today));
+    private int OverBudget => (rows ?? []).Count(s => s.Spend.Entries > 0 && s.Spend.State == BudgetState.Over);
 
-    private decimal SignedThisYear => (sows ?? []).Where(s => s.Status == SowStatus.Approved && s.PreparedOn.Year == today.Year).Sum(s => s.Totals.OneTime);
+    private int Expired => (rows ?? []).Count(s => s.Expired);
 
-    private List<Sow> Visible => (sows ?? [])
+    private decimal SignedThisYear => (rows ?? []).Where(s => s.Status == SowStatus.Approved && s.Date.Year == today.Year).Sum(s => s.OneTime);
+
+    private List<SowRegisterRow> Visible => (rows ?? [])
         .Where(s => show switch
         {
-            "open" => s.Status is SowStatus.Draft or SowStatus.Sent,
-            "approved" => s.Status == SowStatus.Approved,
+            "open" => s.IsOpen,
+            "approved" => s.IsSigned,
+            _ => true,
+        })
+        .Where(s => source switch
+        {
+            "written" => !s.IsUploaded,
+            "uploaded" => s.IsUploaded,
             _ => true,
         })
         .Where(s => search is not { Length: > 0 } q
-            || s.ProjectName.Contains(q, StringComparison.OrdinalIgnoreCase)
-            || s.CustomerName.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || s.Project.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || (s.CustomerName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
             || (s.Number?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
-            || (s.Site?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
+            || (s.Site?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+            || (s.ProductName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
         .ToList();
 
     protected override async Task OnInitializedAsync()
     {
         today = Svc.Today;
-        sows = await Svc.GetSowsAsync();
+        rows = await Svc.GetSowRegisterAsync();
+        products = (await Roadmaps.GetProductsAsync()).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 }

@@ -1,0 +1,267 @@
+@page "/portfolio/licenses"
+@inject PortfolioService Svc
+@inject IJSRuntime JS
+
+<PortfolioHeader Title="User licenses" Subtitle="How many users each application's license allows, against the latest user audit.">
+    @if (!auditing)
+    {
+        <button class="btn primary" @onclick="StartAudit">Enter audit counts</button>
+    }
+</PortfolioHeader>
+
+<NavigationLock ConfirmExternalNavigation="AuditDirty" OnBeforeInternalNavigation="OnNavigatingAsync" />
+
+@if (error is not null)
+{
+    <div class="alert" style="margin-bottom:1rem">@error</div>
+}
+@if (message is not null)
+{
+    <div class="alert ok" style="margin-bottom:1rem">@message</div>
+}
+
+@if (usage is null)
+{
+    <p class="muted">Loading…</p>
+}
+else if (auditing)
+{
+    <div class="card stack">
+        <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+            <h2 style="margin:0">Enter audit counts</h2>
+            <label class="field" style="width:170px">Audit date
+                <InputDate @bind-Value="auditDate" />
+            </label>
+            <label class="field" style="flex:1;min-width:220px">Note for these counts
+                <input @bind="auditNote" placeholder="optional, e.g. Q4 true-up, from the admin console" />
+            </label>
+            <input placeholder="Find an application" @bind="search" @bind:event="oninput" style="max-width:220px" />
+        </div>
+        <div class="muted small">
+            Type the number of users counted for each application you audited; leave the rest blank. You can set or change the number allowed here too.
+            Each count is saved with the limit at the time, so past audits keep comparing with the limit that applied then.
+        </div>
+        <div class="table-wrap">
+            <table class="tree">
+                <thead><tr><th>Application</th><th>Vendor</th><th class="num">Allowed</th><th class="num">Last count</th><th class="num">New count</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var u in AuditRows)
+                    {
+                        var row = rows[u.App.Id];
+                        var state = LicenseRules.State(row.Max, row.Count ?? u.Count);
+                        <tr>
+                            <td><a href="/portfolio/applications/@u.App.Id" target="_blank">@u.App.Name</a> <LifecycleBadge Status="u.App.Status" /></td>
+                            <td class="small">@u.App.Vendor?.Name</td>
+                            <td class="num"><input type="number" min="0" style="width:7rem" @bind="row.Max" @bind:event="oninput" placeholder="no limit" /></td>
+                            <td class="num small">@(u.Latest is { } l ? $"{l.UserCount:#,0} on {PortfolioUi.Date(l.AuditedOn)}" : "–")</td>
+                            <td class="num"><input type="number" min="0" style="width:7rem" @bind="row.Count" @bind:event="oninput" /></td>
+                            <td class="nowrap">
+                                @if (row.Count is not null && row.Max is not null)
+                                {
+                                    <span class="badge lstate-@state">@LicenseRules.Label(state)</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <div class="row">
+            <span class="muted small">@ChangedCounts count@(ChangedCounts == 1 ? "" : "s") and @ChangedLimits limit@(ChangedLimits == 1 ? "" : "s") to save.</span>
+            <span class="spacer"></span>
+            <button class="btn" @onclick="CancelAudit">Cancel</button>
+            <button class="btn primary" disabled="@(busy || !AuditDirty)" @onclick="SaveAuditAsync">Save</button>
+        </div>
+    </div>
+}
+else
+{
+    <div class="tiles" style="margin-bottom:1rem">
+        <div class="card tile" title="Applications whose latest count is more than the users allowed">
+            <span class="tile-label">Over the limit</span>
+            <span class="tile-value @(Count(LicenseState.Over) > 0 ? "overdue" : "")">@Count(LicenseState.Over)</span>
+            @if (OverBy > 0) { <span class="muted small">@OverBy.ToString("#,0") users too many</span> }
+        </div>
+        <div class="card tile" title="At the limit, or at @LicenseRules.NearPercent% of it or more">
+            <span class="tile-label">At or near the limit</span>
+            <span class="tile-value @(Count(LicenseState.AtLimit) + Count(LicenseState.Near) > 0 ? "due-soon" : "")">@(Count(LicenseState.AtLimit) + Count(LicenseState.Near))</span>
+        </div>
+        <div class="card tile" title="Allowed users not in use, across applications within their limit">
+            <span class="tile-label">Unused licenses</span>
+            <span class="tile-value">@Spare.ToString("#,0")</span>
+            <span class="muted small">@Count(LicenseState.Underused) under @LicenseRules.UnderusedPercent% used</span>
+        </div>
+        <div class="card tile" title="Applications with a limit but no audit yet">
+            <span class="tile-label">Not audited</span>
+            <span class="tile-value">@Count(LicenseState.NotAudited)</span>
+            @if (LastAudit is { } la) { <span class="muted small">last audit @PortfolioUi.Date(la)</span> }
+        </div>
+    </div>
+
+    <div class="toolbar">
+        <input placeholder="Find an application or vendor" @bind="search" @bind:event="oninput" style="max-width:260px" />
+        <label class="row small" style="gap:.3rem" title="Include applications with no limit and no audits, and retired ones">
+            <input type="checkbox" @bind="showAll" /> Show every application
+        </label>
+    </div>
+
+    @if (Visible.Count == 0)
+    {
+        <div class="card empty">
+            @if (usage.Count == 0)
+            {
+                <span>No applications yet. <a href="/portfolio/applications">Add applications</a> first.</span>
+            }
+            else if (!showAll && !string.IsNullOrEmpty(search))
+            {
+                <span>No applications match.</span>
+            }
+            else
+            {
+                <span>No user limits or audits yet. Click <b>Enter audit counts</b> to set how many users each application allows and record the counts.</span>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="card table-wrap" style="padding:0">
+            <table class="tree">
+                <thead>
+                    <tr>
+                        <th>Application</th><th>Vendor</th><th class="num">Allowed</th><th class="num">Users</th><th style="min-width:160px"></th>
+                        <th class="num" title="Allowed minus counted">Spare</th><th class="num" title="Change since the audit before">Change</th><th>Audited</th><th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var u in Visible)
+                    {
+                        <tr>
+                            <td><a href="/portfolio/applications/@u.App.Id#licenses"><b>@u.App.Name</b></a></td>
+                            <td class="small">@u.App.Vendor?.Name</td>
+                            <td class="num">@(u.MaxUsers?.ToString("#,0") ?? "–")</td>
+                            <td class="num">@(u.Count?.ToString("#,0") ?? "–")</td>
+                            <td>
+                                @if (u.MaxUsers is { } max && u.Count is { } c)
+                                {
+                                    <div class="progress-cell">
+                                        <BudgetMeter Limit="max" Used="c" Css="@BudgetMeter.CssOf(u.State)" Title="@($"{c:#,0} of {max:#,0} users")" />
+                                        <span class="@StateClass(u.State)">@u.Percent%</span>
+                                    </div>
+                                }
+                            </td>
+                            <td class="num @(u.Spare < 0 ? "overdue" : "")">@(u.Spare is { } s ? (s < 0 ? $"−{-s:#,0}" : s.ToString("#,0")) : "")</td>
+                            <td class="num small">@ChangeText(u.Change)</td>
+                            <td class="small nowrap">@(u.Latest is { } l ? PortfolioUi.Date(l.AuditedOn) : "–")</td>
+                            <td><span class="badge lstate-@u.State">@LicenseRules.Label(u.State)</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private sealed class AuditRow
+    {
+        public int? Max { get; set; }
+        public int? Count { get; set; }
+        public int? OriginalMax { get; init; }
+    }
+
+    private List<LicenseUsage>? usage;
+    private Dictionary<int, AuditRow> rows = [];
+    private string search = "";
+    private string? auditNote, error, message;
+    private bool showAll, auditing, busy;
+    private DateOnly auditDate;
+
+    private int Count(LicenseState s) => (usage ?? []).Count(u => u.State == s);
+    private int OverBy => (usage ?? []).Where(u => u.Spare < 0).Sum(u => -u.Spare!.Value);
+    private int Spare => (usage ?? []).Where(u => u.Spare > 0).Sum(u => u.Spare!.Value);
+    private DateOnly? LastAudit => (usage ?? []).Where(u => u.Latest is not null).Select(u => (DateOnly?)u.Latest!.AuditedOn).Max();
+
+    private bool Matches(LicenseUsage u) => search is not { Length: > 0 } q
+        || u.App.Name.Contains(q, StringComparison.OrdinalIgnoreCase)
+        || (u.App.Vendor?.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    private List<LicenseUsage> Visible => (usage ?? [])
+        .Where(u => showAll || (u.State != LicenseState.NoLimit || u.Latest is not null) && u.App.Status != LifecycleStatus.Retired)
+        .Where(Matches)
+        .OrderBy(u => LicenseRules.Severity(u.State)).ThenBy(u => u.App.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    /// <summary>In audit mode: every application not retired (and retired ones that have a limit), those with a limit first.</summary>
+    private List<LicenseUsage> AuditRows => (usage ?? [])
+        .Where(u => u.App.Status != LifecycleStatus.Retired || u.MaxUsers is not null)
+        .Where(Matches)
+        .OrderBy(u => u.MaxUsers is null && u.Latest is null).ThenBy(u => u.App.Name, StringComparer.OrdinalIgnoreCase)
+        .ToList();
+
+    private int ChangedCounts => rows.Values.Count(r => r.Count is not null);
+    private int ChangedLimits => rows.Values.Count(r => r.Max != r.OriginalMax);
+    private bool AuditDirty => auditing && (ChangedCounts > 0 || ChangedLimits > 0);
+
+    private static string StateClass(LicenseState s) => s switch
+    {
+        LicenseState.Over => "overdue",
+        LicenseState.AtLimit or LicenseState.Near => "due-soon",
+        _ => "",
+    };
+
+    private static string ChangeText(int? change) => change switch
+    {
+        null => "",
+        0 => "no change",
+        > 0 and var n => $"▲ {n:#,0}",
+        var n => $"▼ {-n:#,0}",
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync() => usage = await Svc.GetLicenseUsageAsync();
+
+    private void StartAudit()
+    {
+        message = error = null;
+        auditDate = Svc.Today;
+        auditNote = null;
+        rows = (usage ?? []).ToDictionary(u => u.App.Id, u => new AuditRow { Max = u.App.MaxUsers, OriginalMax = u.App.MaxUsers });
+        auditing = true;
+    }
+
+    private void CancelAudit()
+    {
+        auditing = false;
+        error = null;
+    }
+
+    private async Task SaveAuditAsync()
+    {
+        error = message = null;
+        if (rows.Values.Any(r => r.Max is < 0 || r.Count is < 0)) { error = "Counts and limits can't be negative."; return; }
+        busy = true;
+        try
+        {
+            var limits = 0;
+            foreach (var (id, r) in rows.Where(x => x.Value.Max != x.Value.OriginalMax))
+            {
+                await Svc.SetMaxUsersAsync(id, r.Max);
+                limits++;
+            }
+            var counts = await Svc.RecordUserAuditsAsync(rows.Where(x => x.Value.Count is not null)
+                .Select(x => new UserAuditDraft { ApplicationId = x.Key, AuditedOn = auditDate, UserCount = x.Value.Count, Note = auditNote }));
+            auditing = false;
+            await LoadAsync();
+            message = $"Saved {counts} count{(counts == 1 ? "" : "s")}" + (limits > 0 ? $" and {limits} limit{(limits == 1 ? "" : "s")}." : ".");
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task OnNavigatingAsync(LocationChangingContext context)
+    {
+        if (!AuditDirty) return;
+        if (!await JS.InvokeAsync<bool>("confirm", "These audit counts aren't saved. Leave without saving?")) context.PreventNavigation();
+    }
+}

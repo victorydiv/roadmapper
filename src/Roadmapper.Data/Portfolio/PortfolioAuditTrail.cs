@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Roadmapper.Core;
 using Roadmapper.Core.Portfolio;
@@ -30,6 +30,7 @@ internal static class PortfolioAuditTrail
             [nameof(Application.Status)] = "Status",
             [nameof(Application.Hosting)] = "Hosting",
             [nameof(Application.AnnualCost)] = "Annual cost",
+            [nameof(Application.MaxUsers)] = "Max users",
             [nameof(Application.BusinessFit)] = "Business fit",
             [nameof(Application.TechnicalFit)] = "Technical fit",
             [nameof(Application.GoLiveDate)] = "Go-live date",

@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 using System.Text.Json.Serialization;
 using Roadmapper.Core.Portfolio;
 
@@ -37,6 +37,8 @@ public sealed class PortfolioFile
     public List<PfComparisonMember> ComparisonMembers { get; set; } = [];
     public List<PfPricingLine> PricingLines { get; set; } = [];
     public List<PfSiteProfile> SiteProfiles { get; set; } = [];
+    public List<PfComparisonSettings> ComparisonSettings { get; set; } = [];
+    public List<PfFitCheck> FitChecks { get; set; } = [];
     public List<PfDeployment> Deployments { get; set; } = [];
     public List<PfDevCostCategory> DevCostCategories { get; set; } = [];
     public List<PfDevProject> DevProjects { get; set; } = [];
@@ -87,12 +89,14 @@ public sealed class PortfolioFile
         Contacts ??= []; Vendors ??= []; Partners ??= []; Applications ??= []; Integrations ??= []; Processes ??= [];
         Benefits ??= []; Decisions ??= []; Documents ??= []; Features ??= []; ComparisonMembers ??= []; PricingLines ??= []; SiteProfiles ??= []; History ??= [];
         DevCostCategories ??= []; DevProjects ??= []; Todos ??= []; Deployments ??= []; SowRates ??= []; Sows ??= [];
-        foreach (var s in Sows) s.Lines ??= [];
-        foreach (var p in DevProjects) p.Costs ??= [];
+        ComparisonSettings ??= []; FitChecks ??= [];
+        foreach (var f in FitChecks) f.Needs ??= [];
+        foreach (var s in Sows) { s.Lines ??= []; s.Billing ??= []; }
+        foreach (var p in DevProjects) { p.Costs ??= []; p.Billing ??= []; }
         foreach (var f in Features) f.Ratings ??= [];
         if (Settings is not null) Settings.DocumentFolders ??= [];
         foreach (var v in Vendors) { v.Contracts ??= []; v.Escalation ??= []; }
-        foreach (var a in Applications) { a.Support ??= []; a.Initiatives ??= []; }
+        foreach (var a in Applications) { a.Support ??= []; a.Initiatives ??= []; a.UserAudits ??= []; }
         foreach (var i in Integrations) i.Risks ??= [];
         foreach (var p in Processes) { p.Applications ??= []; p.IntegrationIds ??= []; p.PainPoints ??= []; p.Kpis ??= []; }
         foreach (var b in Benefits) b.Measurements ??= [];
@@ -205,6 +209,14 @@ public sealed class PortfolioFile
         foreach (var l in PricingLines) Ref(l.ApplicationId, apps, "application", $"Price “{l.Label}”");
         Named(PricingLines.Select(l => l.Label), "price");
         Named(SiteProfiles.Select(p => p.Name), "site profile");
+        foreach (var c in ComparisonSettings) Ref(c.StandardApplicationId, apps, "application", $"The {c.Category} comparison's standard");
+        foreach (var f in FitChecks)
+        {
+            var where = $"Fit check “{f.Name}”";
+            Ref(f.PartnerId, partners, "trading partner", where);
+            Ref(f.ChosenApplicationId, apps, "application", where);
+        }
+        Named(FitChecks.Select(f => f.Name), "fit check");
         foreach (var d in Deployments)
         {
             var where = $"The {d.Category} deployment at {d.Site ?? "a customer"}";
@@ -357,6 +369,7 @@ public sealed class PfApplication
     public LifecycleStatus Status { get; set; }
     public Hosting Hosting { get; set; }
     public decimal? AnnualCost { get; set; }
+    public int? MaxUsers { get; set; }
     public int? BusinessFit { get; set; }
     public int? TechnicalFit { get; set; }
     public DateOnly? GoLiveDate { get; set; }
@@ -364,7 +377,11 @@ public sealed class PfApplication
     public string? Notes { get; set; }
     public List<PfSupport> Support { get; set; } = [];
     public List<PfInitiativeLink> Initiatives { get; set; } = [];
+    public List<PfUserAudit> UserAudits { get; set; } = [];
 }
+
+/// <summary>A user count taken for an application, with the users allowed at the time.</summary>
+public sealed record PfUserAudit(DateOnly AuditedOn, int UserCount, int? MaxUsers, string? Note);
 
 public sealed record PfSupport(int ContactId, SupportRole Role, string? Note);
 
@@ -561,6 +578,7 @@ public sealed class PfSowSettings
     public string? DefaultScope { get; set; }
     public string? DefaultAssumptions { get; set; }
     public string? DefaultSchedule { get; set; }
+    public int BudgetWarnPercent { get; set; } = SowBillingRules.DefaultWarnPercent;
 }
 
 /// <summary>A rate on the SOW rate card.</summary>
@@ -569,6 +587,8 @@ public sealed record PfSowRate(SowCostCategory Category, SowFrequency Frequency,
 /// <summary>A statement of work and its cost lines. <see cref="CustomerId"/> is a trading partner's id, when it's linked to one.</summary>
 public sealed class PfSow
 {
+    /// <summary>Its id in the file, so a development project can name the SOW it was created from (0 in older files).</summary>
+    public int Id { get; set; }
     public string? Number { get; set; }
     public string ProjectName { get; set; } = "";
     public int? CustomerId { get; set; }
@@ -586,7 +606,11 @@ public sealed class PfSow
     public bool IncludeCostDetail { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<PfSowLine> Lines { get; set; } = [];
+    public List<PfSowBilling> Billing { get; set; } = [];
 }
+
+/// <summary>Money billed against a SOW.</summary>
+public sealed record PfSowBilling(DateOnly BilledOn, SowCostCategory Category, string Description, decimal? Hours, decimal Amount, string? Reference, string? Note);
 
 /// <summary>One cost line of a SOW.</summary>
 public sealed record PfSowLine(SowCostCategory Category, SowFrequency Frequency, string Description, decimal Quantity, string? Unit, decimal Rate, string? Note);
@@ -612,9 +636,16 @@ public sealed class PfDevProject
     public PfRoadmapRef? Item { get; set; }
     public DateOnly? TargetDate { get; set; }
     public DateOnly? CompletedOn { get; set; }
+    /// <summary>The <see cref="PfSow.Id"/> of the SOW it was created from, if any.</summary>
+    public int? SowId { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<PfDevCost> Costs { get; set; } = [];
+    /// <summary>What has been billed against the project's SOW.</summary>
+    public List<PfDevBilling> Billing { get; set; } = [];
 }
+
+/// <summary>A billing entry on a development project's SOW; <see cref="CategoryId"/> is a <see cref="PfDevCostCategory"/>'s id.</summary>
+public sealed record PfDevBilling(DateOnly BilledOn, int CategoryId, string Description, decimal? Hours, decimal Amount, string? Reference, string? Note);
 
 /// <summary>One line of a development project's cost: hours × rate, or a fixed amount.</summary>
 public sealed record PfDevCost(int CategoryId, decimal? Hours, decimal? Rate, decimal? Amount, string? Note);
@@ -622,3 +653,22 @@ public sealed record PfDevCost(int CategoryId, decimal? Hours, decimal? Rate, de
 /// <summary>A typical site a category's solutions are costed for.</summary>
 public sealed record PfSiteProfile(int Id, AppCategory Category, string Name, bool IsDefault, int? Users, int? Licenses, int? DockDoors,
     int? Assets, int? TransactionsPerMonth, string? Notes);
+
+/// <summary>A comparison's standard application and how much better another must fit to replace it.</summary>
+public sealed record PfComparisonSettings(AppCategory Category, int? StandardApplicationId, int SwitchMargin);
+
+/// <summary>A saved fit check: how much a site needs each feature (by feature id), and any application chosen over the answer.</summary>
+public sealed class PfFitCheck
+{
+    public AppCategory Category { get; set; }
+    public string Name { get; set; } = "";
+    public int? PartnerId { get; set; }
+    public int? SiteProfileId { get; set; }
+    public string? Notes { get; set; }
+    public int? ChosenApplicationId { get; set; }
+    public string? OverrideReason { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public List<PfFitNeed> Needs { get; set; } = [];
+}
+
+public sealed record PfFitNeed(int FeatureId, FeatureImportance Importance);

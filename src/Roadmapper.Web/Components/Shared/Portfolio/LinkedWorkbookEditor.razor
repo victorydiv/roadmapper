@@ -1,0 +1,191 @@
+@* Link a comparison to an Excel file in a (OneDrive) folder that Roadmapper keeps up to date. *@
+@inject PortfolioService Svc
+
+<div class="modal-backdrop">
+    <div class="modal" style="max-width:640px">
+        <div class="modal-head">
+            <div>
+                <h2 style="margin:0">Keep an Excel file up to date</h2>
+                <div class="muted small">Roadmapper rewrites the file whenever the @PortfolioText.Label(Category) data changes. Put it in a OneDrive or SharePoint folder and OneDrive shares the latest copy.</div>
+            </div>
+            <span class="spacer"></span>
+            <button type="button" class="btn icon" title="Close" @onclick="Close">✕</button>
+        </div>
+        <div class="modal-body">
+            @if (error is not null)
+            {
+                <div class="alert">@error</div>
+            }
+            @if (link is { } l)
+            {
+                <div class="card stack" style="padding:.6rem .8rem;gap:.25rem">
+                    <div class="small"><b>Linked to</b> <span class="mono" style="word-break:break-all">@l.Path</span></div>
+                    <div class="small">
+                        @if (l.LastWrittenAt is { } w)
+                        {
+                            <span>Last updated @w.ToLocalTime().ToString("MMM d, h:mm tt")</span>
+                        }
+                        else
+                        {
+                            <span class="muted">Not written yet</span>
+                        }
+                        <span class="muted"> · @(l.Content == LinkedWorkbookContent.CustomerMatrix ? "customer matrix only" : "whole comparison")</span>
+                        @if (OneDriveFolders.Containing(l.Path, folders) is { } od)
+                        {
+                            <span class="badge cheapest" title="@od">Synced by OneDrive</span>
+                        }
+                        else
+                        {
+                            <span class="badge" title="OneDrive doesn't sync this folder, so the file stays on this PC">Not in OneDrive</span>
+                        }
+                    </div>
+                    @if (l.LastError is { } le)
+                    {
+                        <div class="small overdue">@le</div>
+                    }
+                </div>
+            }
+
+            <div class="field">What to write
+                <label class="small" style="font-weight:400;display:flex;gap:.4rem;align-items:baseline">
+                    <input type="radio" name="lw-content" checked="@(content == LinkedWorkbookContent.CustomerMatrix)" @onchange="() => SetContent(LinkedWorkbookContent.CustomerMatrix)" />
+                    <span><b>Customer matrix only</b>: who uses what, by customer and site. Best for sharing: no ratings or prices.</span>
+                </label>
+                <label class="small" style="font-weight:400;display:flex;gap:.4rem;align-items:baseline">
+                    <input type="radio" name="lw-content" checked="@(content == LinkedWorkbookContent.FullWorkbook)" @onchange="() => SetContent(LinkedWorkbookContent.FullWorkbook)" />
+                    <span><b>Whole comparison</b>: the same workbook as Export to Excel (comparison, heat map, cost and customers).</span>
+                </label>
+            </div>
+
+            <label class="field">Folder or file
+                <span class="muted small" style="font-weight:400">A folder gets “@LinkedWorkbookRules.DefaultFileName(Category, content)”. In Explorer, Shift + right-click a folder and choose <b>Copy as path</b>, then paste it here.</span>
+                <input @bind="path" @bind:event="oninput" placeholder="@(folders.FirstOrDefault() is { } f ? f + "\\" : @"C:\Users\you\OneDrive - Kenco Group\")" />
+            </label>
+            @if (folders.Count > 0)
+            {
+                <div class="small">
+                    <span class="muted">Your OneDrive folders:</span>
+                    <div class="row" style="gap:.3rem;flex-wrap:wrap;margin-top:.25rem">
+                        @foreach (var folder in folders)
+                        {
+                            <button type="button" class="btn sm" title="@folder" @onclick="() => path = Path.Combine(folder, LinkedWorkbookRules.DefaultFileName(Category, content))">@Path.GetFileName(folder)</button>
+                        }
+                    </div>
+                </div>
+            }
+            @if (Target is { Length: > 0 } t && t != link?.Path)
+            {
+                <div class="small">
+                    Will write <span class="mono" style="word-break:break-all">@t</span>
+                    @if (OneDriveFolders.Containing(t, folders) is null)
+                    {
+                        <span class="muted"> · not a OneDrive folder, so it won't be shared</span>
+                    }
+                </div>
+            }
+            <div class="muted small">
+                The file is rewritten within about @((int)LinkedWorkbookWriter.Interval.TotalSeconds) seconds of a change, while Roadmapper is running. Changes made in the file itself are overwritten,
+                so edit in Roadmapper. If the file is open in Excel on this PC, it's updated once it's closed.
+            </div>
+        </div>
+        <div class="modal-foot">
+            @if (link is not null)
+            {
+                @if (confirmRemove)
+                {
+                    <button type="button" class="btn danger" @onclick="RemoveAsync" title="The file stays where it is; it just stops being updated">Stop updating it</button>
+                }
+                else
+                {
+                    <button type="button" class="btn danger" @onclick="() => confirmRemove = true">Remove link</button>
+                }
+                <button type="button" class="btn" @onclick="OpenFolder" title="Show the file in Explorer">Show in folder</button>
+            }
+            <span class="spacer"></span>
+            @if (link is not null && !Changed)
+            {
+                <button type="button" class="btn primary" disabled="@busy" @onclick="UpdateNowAsync">@(busy ? "Updating…" : "Update now")</button>
+            }
+            else
+            {
+                <button type="button" class="btn" @onclick="Close">Cancel</button>
+                <button type="button" class="btn primary" disabled="@busy" @onclick="SaveAsync">@(busy ? "Writing…" : link is null ? "Link and write it" : "Save and write it")</button>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public AppCategory Category { get; set; }
+    /// <summary>Called when the dialog closes; true when the link was added, changed or removed.</summary>
+    [Parameter] public EventCallback<bool> OnClose { get; set; }
+
+    private LinkedWorkbook? link;
+    private IReadOnlyList<string> folders = [];
+    private string? path, error;
+    private LinkedWorkbookContent content = LinkedWorkbookContent.CustomerMatrix;
+    private bool busy, confirmRemove, changed;
+
+    private string Target => LinkedWorkbookRules.Normalize(path, Category, content);
+    private bool Changed => link is null || !string.Equals(Target, link.Path, StringComparison.OrdinalIgnoreCase) || content != link.Content;
+
+    protected override async Task OnInitializedAsync()
+    {
+        folders = OneDriveFolders.Find();
+        link = await Svc.GetLinkedWorkbookAsync(Category);
+        if (link is not null) (path, content) = (link.Path, link.Content);
+    }
+
+    private void SetContent(LinkedWorkbookContent value)
+    {
+        // Keep a default file name in step with the choice.
+        if (path is { Length: > 0 } p && Path.GetFileName(p) == LinkedWorkbookRules.DefaultFileName(Category, content))
+            path = Path.Combine(Path.GetDirectoryName(p)!, LinkedWorkbookRules.DefaultFileName(Category, value));
+        content = value;
+    }
+
+    private async Task SaveAsync()
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            link = await Svc.LinkWorkbookAsync(Category, path, content);
+            (path, changed) = (link.Path, true);
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task UpdateNowAsync()
+    {
+        (busy, error) = (true, null);
+        try
+        {
+            await Svc.WriteLinkedWorkbookAsync(Category, force: true);
+            link = await Svc.GetLinkedWorkbookAsync(Category);
+        }
+        finally { busy = false; }
+    }
+
+    private async Task RemoveAsync()
+    {
+        await Svc.UnlinkWorkbookAsync(Category);
+        await OnClose.InvokeAsync(true);
+    }
+
+    private void OpenFolder()
+    {
+        if (link is null) return;
+        try
+        {
+            if (File.Exists(link.Path))
+                System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{link.Path}\"");
+            else if (Path.GetDirectoryName(link.Path) is { } dir && Directory.Exists(dir))
+                System.Diagnostics.Process.Start("explorer.exe", $"\"{dir}\"");
+            else error = "The folder can't be found.";
+        }
+        catch (Exception ex) { error = $"Couldn't open Explorer: {ex.Message}"; }
+    }
+
+    private Task Close() => OnClose.InvokeAsync(changed);
+}

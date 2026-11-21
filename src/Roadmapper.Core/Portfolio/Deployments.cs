@@ -47,6 +47,31 @@ public static class DeploymentRules
         return sites.Count == 0 ? [null] : sites;
     }
 
+    /// <summary>The most customers one pasted list can add.</summary>
+    public const int MaxCustomersAtOnce = 500;
+
+    // Company suffixes written after a comma ("Acme, Inc."), joined back onto the name before them.
+    private static readonly HashSet<string> CompanySuffixes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Inc", "Incorporated", "LLC", "L.L.C", "Ltd", "Limited", "Co", "Corp", "Corporation", "LP", "L.P", "LLP", "PLC", "PC",
+        "GmbH", "AG", "SA", "S.A", "NV", "N.V", "BV", "B.V", "SAS", "SRL", "ULC", "Pty Ltd",
+    };
+
+    /// <summary>
+    /// Customer names pasted as a list: separated by commas, semicolons, tabs or new lines, trimmed, repeats dropped
+    /// (ignoring case). A company suffix after a comma stays with its name, so "Acme, Inc., Oatly" is two customers.
+    /// </summary>
+    public static IReadOnlyList<string> SplitCustomers(string? text)
+    {
+        var names = new List<string>();
+        foreach (var part in (text ?? "").Split([',', ';', '\t', '\n', '\r'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (names.Count > 0 && CompanySuffixes.Contains(part.TrimEnd('.'))) names[^1] = $"{names[^1]}, {part}";
+            else names.Add(part);
+        }
+        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     /// <summary>"Interstate Batteries · AZ", or just the customer when it's the whole customer.</summary>
     public static string Where(string customer, string? site) => site is null ? customer : $"{customer} · {site}";
 
@@ -62,6 +87,11 @@ public class DeploymentDraft
     /// <summary>The customer; 0 with <see cref="NewCustomerName"/> set adds the customer as a trading partner.</summary>
     public int TradingPartnerId { get; set; }
     public string? NewCustomerName { get; set; }
+    /// <summary>
+    /// For assigning to several customers at once: their names, separated by commas or new lines (see
+    /// <see cref="DeploymentRules.SplitCustomers"/>). Each is matched to a trading partner of that name or added as a customer.
+    /// </summary>
+    public string? CustomerNames { get; set; }
     /// <summary>The site; for a new deployment, one or more separated by commas.</summary>
     public string? Sites { get; set; }
     public DeploymentStatus Status { get; set; } = DeploymentStatus.Live;
@@ -87,6 +117,27 @@ public class DeploymentDraft
         if (TradingPartnerId <= 0 && string.IsNullOrWhiteSpace(NewCustomerName)) return "Pick the customer, or type a new one's name.";
         if (TradingPartnerId <= 0 && NewCustomerName!.Trim().Length > PortfolioRules.MaxNameLength)
             return $"A customer's name can be at most {PortfolioRules.MaxNameLength} characters.";
+        return ValidateRest();
+    }
+
+    /// <summary>The customers named in <see cref="CustomerNames"/>.</summary>
+    public IReadOnlyList<string> CustomerNameList => DeploymentRules.SplitCustomers(CustomerNames);
+
+    /// <summary>Checks a draft for assigning the application to the customers in <see cref="CustomerNames"/>.</summary>
+    public string? ValidateForCustomers()
+    {
+        if (!IsNew) return "Several customers can only be assigned to a new entry.";
+        if (ApplicationId <= 0) return "Pick the application.";
+        var names = CustomerNameList;
+        if (names.Count == 0) return "Type or paste the customers' names, separated by commas.";
+        if (names.Count > DeploymentRules.MaxCustomersAtOnce) return $"At most {DeploymentRules.MaxCustomersAtOnce} customers at once.";
+        if (names.FirstOrDefault(n => n.Length > PortfolioRules.MaxNameLength) is { } longName)
+            return $"A customer's name can be at most {PortfolioRules.MaxNameLength} characters (“{longName[..20]}…”).";
+        return ValidateRest();
+    }
+
+    private string? ValidateRest()
+    {
         if (!IsNew && Sites?.IndexOfAny([',', ';', '\n']) >= 0) return "One site per entry when editing. Add the other sites as new entries.";
         if (SiteList.FirstOrDefault(s => s?.Length > DeploymentRules.MaxSiteLength) is { } longSite)
             return $"A site can be at most {DeploymentRules.MaxSiteLength} characters (“{longSite[..20]}…”).";

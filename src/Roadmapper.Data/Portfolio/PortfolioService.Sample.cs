@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core.Portfolio;
 
 namespace Roadmapper.Data.Portfolio;
@@ -16,7 +16,7 @@ public partial class PortfolioService
             && !await db.TradingPartners.AnyAsync() && !await db.BusinessProcesses.AnyAsync() && !await db.Benefits.AnyAsync() && !await db.Decisions.AnyAsync()
             && !await db.Documents.AnyAsync() && !await db.CapabilityFeatures.AnyAsync()
             && !await db.PricingLines.AnyAsync() && !await db.SiteProfiles.AnyAsync() && !await db.DevProjects.AnyAsync() && !await db.Todos.AnyAsync() && !await db.Deployments.AnyAsync()
-            && !await db.Sows.AnyAsync();
+            && !await db.Sows.AnyAsync() && !await db.FitChecks.AnyAsync();
     }
 
     /// <summary>

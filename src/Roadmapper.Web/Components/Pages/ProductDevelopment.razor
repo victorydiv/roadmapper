@@ -159,6 +159,14 @@ else
                                 {
                                     <div><a href="@PortfolioUi.DocumentHref(d)" target="_blank" title="@d.Title">@(d.FileName ?? d.Title)</a></div>
                                 }
+                                @if (p.Sow is { } fromSow)
+                                {
+                                    <div><a href="/sows/@fromSow.Id" title="The SOW it was created from, where its billing is recorded">SOW @(fromSow.Number ?? fromSow.ProjectName)</a></div>
+                                }
+                                @if (p.SowId is not null || Sows(p).Any(d => d.Category == DocumentCategory.Sow))
+                                {
+                                    <div><a class="small" href="@p.BillingTarget.Href#billing" title="The SOW's page: its billing">Billing →</a></div>
+                                }
                             </td>
                         </tr>
                     }
@@ -200,6 +208,8 @@ else
 @code {
     /// <summary>A project to open when the page loads (from a document's link).</summary>
     [SupplyParameterFromQuery(Name = "project")] public int? Focus { get; set; }
+    /// <summary>Opens a new project when the page loads (from "Upload a SOW" on the SOW list).</summary>
+    [SupplyParameterFromQuery(Name = "new")] public bool New { get; set; }
 
     private List<DevProject> projects = [];
     private List<DevCostCategory> categories = [];
@@ -209,7 +219,7 @@ else
     private DevProjectDraft? editing;
     private DevProject? dragging;
     private DevStatus? over;
-    private bool loaded, board, showClosed, managingCategories;
+    private bool loaded, board, showClosed, managingCategories, openedNew;
     private int? opened;
 
     protected override async Task OnParametersSetAsync()
@@ -221,6 +231,11 @@ else
             opened = id;
             showClosed |= !DevRules.IsOpen(p.Status);
             OpenEdit(p);
+        }
+        else if (New && !openedNew && loaded)
+        {
+            openedNew = true;
+            OpenNew();
         }
     }
 
@@ -244,7 +259,7 @@ else
     private async Task OnEditorClosedAsync(bool changed)
     {
         editing = null;
-        if (Focus is not null) Nav.NavigateTo(PortfolioUi.DevProjectHref(ProductId), replace: true);
+        if (Focus is not null || New) Nav.NavigateTo(PortfolioUi.DevProjectHref(ProductId), replace: true);
         // Reload either way: documents may have been added from the editor without saving the project.
         await LoadAsync();
     }

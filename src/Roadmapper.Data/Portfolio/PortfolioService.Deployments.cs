@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core.Portfolio;
 
 namespace Roadmapper.Data.Portfolio;
@@ -9,14 +9,33 @@ public record DeploymentChoice(AppCategory Category, int ApplicationId, string N
     public string Key => $"{Category}:{ApplicationId}";
 }
 
+/// <summary>
+/// What assigning an application to a list of customers did: how many entries were added, the customers that were new
+/// trading partners, and the customer-sites that already had it.
+/// </summary>
+public sealed record CustomerAssignResult(string Application, int Assigned, IReadOnlyList<string> NewCustomers, IReadOnlyList<string> AlreadyAssigned,
+    IReadOnlyList<string>? Inactive = null);
+
 public partial class PortfolioService
 {
-    /// <summary>A comparison's deployments, with their customer and application.</summary>
-    public async Task<List<AppDeployment>> GetDeploymentsAsync(AppCategory category)
+    /// <summary>
+    /// A comparison's deployments, with their customer and application. Customers marked Inactive are left out unless
+    /// <paramref name="includeInactive"/>: their entries are kept, and come back if the customer is made active again.
+    /// </summary>
+    public async Task<List<AppDeployment>> GetDeploymentsAsync(AppCategory category, bool includeInactive = false)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
         return await db.Deployments.AsNoTracking().Include(d => d.TradingPartner).Include(d => d.Application)
-            .Where(d => d.Category == category).ToListAsync();
+            .Where(d => d.Category == category && (includeInactive || d.TradingPartner!.Status != PartnerStatus.Inactive)).ToListAsync();
+    }
+
+    /// <summary>The inactive customers with entries in a comparison, which the customer matrix leaves out, by name.</summary>
+    public async Task<List<string>> GetInactiveDeployedCustomersAsync(AppCategory category)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return (await db.Deployments.AsNoTracking().Where(d => d.Category == category && d.TradingPartner!.Status == PartnerStatus.Inactive)
+                .Select(d => d.TradingPartner!.Name).Distinct().ToListAsync())
+            .Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     /// <summary>A customer's deployments, with their application, by application then site.</summary>
@@ -28,11 +47,12 @@ public partial class PortfolioService
             .ThenBy(d => d.Site is not null).ThenBy(d => d.Site, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    /// <summary>An application's deployments in every comparison, with their customer, by customer then site.</summary>
+    /// <summary>An application's deployments in every comparison, with their customer, by customer then site. Inactive customers are left out.</summary>
     public async Task<List<AppDeployment>> GetDeploymentsForApplicationAsync(int applicationId)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        return (await db.Deployments.AsNoTracking().Include(d => d.TradingPartner).Where(d => d.ApplicationId == applicationId).ToListAsync())
+        return (await db.Deployments.AsNoTracking().Include(d => d.TradingPartner)
+                .Where(d => d.ApplicationId == applicationId && d.TradingPartner!.Status != PartnerStatus.Inactive).ToListAsync())
             .OrderBy(d => d.Category).ThenBy(d => d.TradingPartner!.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(d => d.Site is not null).ThenBy(d => d.Site, StringComparer.OrdinalIgnoreCase).ToList();
     }
@@ -104,6 +124,59 @@ public partial class PortfolioService
         }
         await db.SaveChangesAsync();
         return saved.Select(d => d.Id).ToList();
+    }
+
+    /// <summary>
+    /// Assigns the draft's application to every customer in <see cref="DeploymentDraft.CustomerNames"/>, at each of its
+    /// sites (or the whole customer). Names match trading partners ignoring case; the rest are added as customers.
+    /// Customer-sites that already have the application are left as they are and listed in the result.
+    /// </summary>
+    public async Task<CustomerAssignResult> AssignToCustomersAsync(DeploymentDraft draft)
+    {
+        if (draft.ValidateForCustomers() is { } error) throw new InvalidOperationException(error);
+        await using var db = await dbFactory.CreateDbContextAsync();
+        var app = await db.Applications.AsNoTracking().FirstOrDefaultAsync(a => a.Id == draft.ApplicationId) ?? throw NotFound("Application");
+        if (app.Category != draft.Category && !await db.ComparisonMembers.AnyAsync(m => m.Category == draft.Category && m.ApplicationId == app.Id))
+            throw new InvalidOperationException($"{app.Name} isn't in the {PortfolioText.Label(draft.Category)} comparison. Add it there first.");
+
+        var partners = await db.TradingPartners.ToListAsync();
+        var existing = await db.Deployments.AsNoTracking()
+            .Where(d => d.Category == draft.Category && d.ApplicationId == app.Id).ToListAsync();
+        var sites = draft.SiteList;
+        var added = new List<string>();
+        var skipped = new List<string>();
+        var inactive = new List<string>();
+        var assigned = 0;
+        foreach (var name in draft.CustomerNameList)
+        {
+            var partner = partners.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (partner is null)
+            {
+                partner = db.TradingPartners.Add(new TradingPartner { Name = name, Type = PartnerType.Customer }).Entity;
+                partners.Add(partner);
+                added.Add(name);
+            }
+            else if (partner.Status == PartnerStatus.Inactive)
+            {
+                // It wouldn't show on the matrix; make the customer active first.
+                inactive.Add(partner.Name);
+                continue;
+            }
+            foreach (var site in sites)
+            {
+                if (partner.Id != 0 && existing.Any(d => d.TradingPartnerId == partner.Id && DeploymentRules.SameSite(d.Site, site)))
+                {
+                    skipped.Add(DeploymentRules.Where(partner.Name, site));
+                    continue;
+                }
+                var d = new AppDeployment { TradingPartner = partner };
+                draft.ApplyTo(d, site);
+                db.Deployments.Add(d);
+                assigned++;
+            }
+        }
+        await db.SaveChangesAsync();
+        return new CustomerAssignResult(app.Name, assigned, added, skipped, inactive);
     }
 
     public async Task DeleteDeploymentAsync(int id)

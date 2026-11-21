@@ -1,21 +1,39 @@
-@* Assign an application to a customer (one or more sites), or change or remove one assignment. *@
+﻿@* Assign an application to a customer (one or more sites), or change or remove one assignment. *@
 @inject PortfolioService Svc
 
 <div class="modal-backdrop">
     <div class="modal" style="max-width:560px">
         <div class="modal-head">
             <div>
-                <h2 style="margin:0">@(draft.IsNew ? "Assign an application to a customer" : "Edit customer deployment")</h2>
+                <h2 style="margin:0">@(Several ? "Assign an application to several customers" : draft.IsNew ? "Assign an application to a customer" : "Edit customer deployment")</h2>
                 <div class="muted small">Which customers and sites use it, for the customer matrix.</div>
             </div>
             <span class="spacer"></span>
-            <button type="button" class="btn icon" title="Close" @onclick="() => OnClose.InvokeAsync(false)">✕</button>
+            <button type="button" class="btn icon" title="Close" @onclick="() => OnClose.InvokeAsync(result is not null)">✕</button>
         </div>
         <div class="modal-body">
             @if (error is not null)
             {
                 <div class="alert">@error</div>
             }
+            @if (result is { } r)
+            {
+                <p style="margin:0"><b>@r.Application</b> assigned: @r.Assigned new entr@(r.Assigned == 1 ? "y" : "ies") in the customer matrix.</p>
+                @if (r.NewCustomers.Count > 0)
+                {
+                    <div class="small"><b>@r.NewCustomers.Count added to Trading partners:</b> <span class="muted">@string.Join(", ", r.NewCustomers)</span></div>
+                }
+                @if (r.AlreadyAssigned.Count > 0)
+                {
+                    <div class="small"><b>Already had it, left as they were:</b> <span class="muted">@string.Join(", ", r.AlreadyAssigned)</span></div>
+                }
+                @if (r.Inactive is { Count: > 0 } off)
+                {
+                    <div class="small overdue">Not assigned, because they're marked Inactive in Trading partners: @string.Join(", ", off). Make them active first.</div>
+                }
+            }
+            else
+            {
             <label class="field">Application
                 <select @bind="ChoiceKey">
                     <option value="">— pick an application —</option>
@@ -39,14 +57,48 @@
                 <label class="field">Customer
                     <select @bind="draft.TradingPartnerId">
                         <option value="0">— pick a customer —</option>
-                        @foreach (var p in Partners.OrderBy(p => p.Type != PartnerType.Customer).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
+                        @foreach (var p in Partners.Where(p => p.Status != PartnerStatus.Inactive || p.Id == draft.TradingPartnerId).OrderBy(p => p.Type != PartnerType.Customer).ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
                         {
                             <option value="@p.Id">@p.Name@(p.Type == PartnerType.Customer ? "" : $" ({PortfolioText.Label(p.Type)})")</option>
                         }
                         <option value="-1">+ New customer…</option>
+                        @if (draft.IsNew)
+                        {
+                            <option value="@SeveralCustomers">+ Several customers (paste a list)…</option>
+                        }
                     </select>
                 </label>
-                @if (draft.TradingPartnerId < 0)
+                @if (Several)
+                {
+                    <label class="field">Customers
+                        <span class="muted small" style="font-weight:400">
+                            Separated by commas or one per line. Names already in Trading partners are used; the rest are added as customers.
+                        </span>
+                        <textarea rows="4" @bind="draft.CustomerNames" @bind:event="oninput" placeholder="e.g. Interstate Batteries, Oatly, Hisense, Bob Evans"></textarea>
+                    </label>
+                    @if (draft.CustomerNameList is { Count: > 0 } names)
+                    {
+                        var known = names.Where(IsKnown).ToList();
+                        <div class="small">
+                            <b>@names.Count customer@(names.Count == 1 ? "" : "s")</b>
+                            <span class="muted">· @(names.Count - known.Count) new · @known.Count already in Trading partners</span>
+                        </div>
+                        <div class="row" style="gap:.3rem;flex-wrap:wrap;max-height:8rem;overflow:auto">
+                            @foreach (var n in names)
+                            {
+                                @if (IsInactive(n))
+                                {
+                                    <span class="badge overdue" title="Marked Inactive in Trading partners, so it won't be assigned">@n · inactive</span>
+                                }
+                                else
+                                {
+                                    <span class="badge @(IsKnown(n) ? "" : "cheapest")" title="@(IsKnown(n) ? "Already a trading partner" : "Will be added as a customer")">@n@(IsKnown(n) ? "" : " · new")</span>
+                                }
+                            }
+                        </div>
+                    }
+                }
+                else if (draft.TradingPartnerId < 0)
                 {
                     <label class="field">New customer's name <span class="muted small">added to Trading partners as a customer</span>
                         <input @bind="draft.NewCustomerName" placeholder="e.g. Interstate Batteries" />
@@ -55,7 +107,8 @@
             }
             <label class="field">@(draft.IsNew ? "Sites" : "Site")
                 <span class="muted small" style="font-weight:400">
-                    @(draft.IsNew ? "One or more, separated by commas (e.g. AZ, CO, FL). One entry is added per site. Leave blank for the whole customer." : "Leave blank for the whole customer.")
+                    @(Several ? "Usually blank: the whole customer. Sites typed here are added for every customer in the list."
+                        : draft.IsNew ? "One or more, separated by commas (e.g. AZ, CO, FL). One entry is added per site. Leave blank for the whole customer." : "Leave blank for the whole customer.")
                 </span>
                 <input @bind="draft.Sites" placeholder="@(draft.IsNew ? "e.g. AZ, CO, FL" : "e.g. Ontario Corporate")" />
             </label>
@@ -76,8 +129,16 @@
             <label class="field">Note
                 <textarea rows="2" @bind="draft.Note" placeholder="e.g. On the October 2026 billing; QR codes only, not connected to Blue Yonder"></textarea>
             </label>
+            }
         </div>
         <div class="modal-foot">
+            @if (result is not null)
+            {
+                <span class="spacer"></span>
+                <button type="button" class="btn primary" @onclick="() => OnClose.InvokeAsync(true)">Done</button>
+            }
+            else
+            {
             @if (!draft.IsNew)
             {
                 @if (confirmDelete)
@@ -91,7 +152,8 @@
             }
             <span class="spacer"></span>
             <button type="button" class="btn" @onclick="() => OnClose.InvokeAsync(false)">Cancel</button>
-            <button type="button" class="btn primary" disabled="@saving" @onclick="SaveAsync">Save</button>
+            <button type="button" class="btn primary" disabled="@saving" @onclick="SaveAsync">@(Several && draft.CustomerNameList.Count > 0 ? $"Assign to {draft.CustomerNameList.Count}" : "Save")</button>
+            }
         </div>
     </div>
 </div>
@@ -106,9 +168,19 @@
     /// <summary>Called with true when something was saved or removed.</summary>
     [Parameter] public EventCallback<bool> OnClose { get; set; }
 
+    /// <summary>The customer choice for pasting a list of customers; set it on a new draft to open the dialog that way.</summary>
+    public const int SeveralCustomers = -2;
+
     private DeploymentDraft draft = new();
     private string? error;
     private bool saving, confirmDelete;
+    private CustomerAssignResult? result;
+
+    private bool Several => !LockCustomer && draft.IsNew && draft.TradingPartnerId == SeveralCustomers;
+
+    private bool IsInactive(string name) => Partners.Any(p => p.Status == PartnerStatus.Inactive && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsKnown(string name) => Partners.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
     protected override void OnInitialized() => draft = Draft;
 
@@ -137,6 +209,11 @@
         error = null;
         try
         {
+            if (Several)
+            {
+                result = await Svc.AssignToCustomersAsync(draft);
+                return;
+            }
             await Svc.SaveDeploymentAsync(draft);
             await OnClose.InvokeAsync(true);
         }

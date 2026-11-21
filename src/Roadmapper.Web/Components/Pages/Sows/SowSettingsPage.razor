@@ -1,4 +1,4 @@
-@page "/sows/settings"
+﻿@page "/sows/settings"
 @inject PortfolioService Svc
 
 <PageTitle>SOW rates &amp; settings · Roadmapper</PageTitle>
@@ -110,6 +110,9 @@ else
             </label>
             <label class="field" style="width:200px" title="A new SOW expires this many days after it's prepared; 0 leaves the date blank">Expires after (days)
                 <input type="number" min="0" max="3650" @bind="settings.ExpirationDays" />
+            </label>
+            <label class="field" style="width:220px" title="A SOW's billing shows amber once it reaches this share of the budget, and red when it goes over">Budget warning at (% spent)
+                <input type="number" min="1" max="100" @bind="settings.BudgetWarnPercent" />
             </label>
         </div>
         <div class="grid-2">

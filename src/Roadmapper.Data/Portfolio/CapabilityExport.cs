@@ -95,6 +95,16 @@ public static class CapabilityExport
         return ms.ToArray();
     }
 
+    /// <summary>A workbook with just the "Customers" sheet (the customer matrix), for sharing without ratings or prices.</summary>
+    public static byte[] CustomersXlsx(CapabilityMatrix m, IEnumerable<AppDeployment> deployments)
+    {
+        using var wb = new XLWorkbook();
+        CustomersSheet(wb, m, CustomerMatrix.Build(m.Apps.Select(a => a.Id).ToList(), deployments));
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return ms.ToArray();
+    }
+
     private static readonly Dictionary<DeploymentStatus, string> DeploymentFill = new()
     {
         [DeploymentStatus.Live] = "#d6efe2", [DeploymentStatus.Implementing] = "#e8ecfd", [DeploymentStatus.Evaluating] = "#fff3d6",

@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core;
 using Roadmapper.Core.Portfolio;
 
@@ -80,6 +80,14 @@ internal static class PortfolioModel
             e.HasOne(a => a.Product).WithMany().HasForeignKey(a => a.ProductId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(a => a.BusinessOwner).WithMany().HasForeignKey(a => a.BusinessOwnerId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(a => a.TechnicalOwner).WithMany().HasForeignKey(a => a.TechnicalOwnerId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        b.Entity<UserAudit>(e =>
+        {
+            e.ToTable("UserAudits");
+            e.Property(x => x.Note).HasMaxLength(SowRules.MaxNoteLength);
+            e.HasOne(x => x.Application).WithMany(a => a.UserAudits).HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.ApplicationId, x.AuditedOn });
         });
 
         b.Entity<ApplicationSupportContact>(e =>
@@ -406,6 +414,44 @@ internal static class PortfolioModel
             e.HasIndex(p => new { p.Category, p.Name }).IsUnique();
         });
 
+        // Fit checks: which application of a comparison fits a site, given what it needs.
+        b.Entity<ComparisonSettings>(e =>
+        {
+            e.ToTable("ComparisonSettings");
+            e.HasKey(c => c.Category);
+            e.Property(c => c.Category).HasConversion<string>().HasMaxLength(30);
+            e.HasOne(c => c.StandardApplication).WithMany().HasForeignKey(c => c.StandardApplicationId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(c => c.StandardApplicationId);
+        });
+
+        b.Entity<FitCheck>(e =>
+        {
+            e.ToTable("FitChecks");
+            e.Property(f => f.Category).HasConversion<string>().HasMaxLength(30);
+            e.Property(f => f.Name).IsRequired().HasMaxLength(Name);
+            e.Property(f => f.Notes).HasMaxLength(PortfolioRules.MaxNotesLength);
+            e.Property(f => f.Verdict).HasConversion<string>().HasMaxLength(20);
+            e.Property(f => f.OverrideReason).HasMaxLength(CapabilityRules.MaxNoteLength);
+            e.HasOne(f => f.TradingPartner).WithMany().HasForeignKey(f => f.TradingPartnerId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(f => f.SiteProfile).WithMany().HasForeignKey(f => f.SiteProfileId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(f => f.ChosenApplication).WithMany().HasForeignKey(f => f.ChosenApplicationId).OnDelete(DeleteBehavior.SetNull);
+            // The recommendation as saved; not a foreign key, so a deleted application just reads as "changed".
+            e.HasIndex(f => f.Category);
+            e.HasIndex(f => f.TradingPartnerId);
+            e.HasIndex(f => f.SiteProfileId);
+            e.HasIndex(f => f.ChosenApplicationId);
+        });
+
+        b.Entity<FitRequirement>(e =>
+        {
+            e.ToTable("FitRequirements");
+            e.HasKey(r => new { r.FitCheckId, r.FeatureId });
+            e.Property(r => r.Importance).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(r => r.FitCheck).WithMany(f => f.Requirements).HasForeignKey(r => r.FitCheckId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.Feature).WithMany().HasForeignKey(r => r.FeatureId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => r.FeatureId);
+        });
+
         // Development pipeline: a product's development projects and their cost breakdown.
         b.Entity<DevProject>(e =>
         {
@@ -419,6 +465,9 @@ internal static class PortfolioModel
             e.HasOne(p => p.Application).WithMany().HasForeignKey(p => p.ApplicationId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(p => p.Vendor).WithMany().HasForeignKey(p => p.VendorId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(p => p.RoadmapItem).WithMany().HasForeignKey(p => p.RoadmapItemId).OnDelete(DeleteBehavior.SetNull);
+            // A signed SOW becomes at most one project; deleting the SOW keeps the project.
+            e.HasOne(p => p.Sow).WithMany().HasForeignKey(p => p.SowId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(p => p.SowId).IsUnique();
             e.HasIndex(p => p.ProductId);
             e.HasIndex(p => p.CustomerId);
             e.HasIndex(p => p.ApplicationId);

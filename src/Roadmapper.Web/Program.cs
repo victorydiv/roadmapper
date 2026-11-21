@@ -31,6 +31,8 @@ builder.Services.AddDbContextFactory<RoadmapDbContext>(o => o.UseSqlite($"Data S
 builder.Services.AddScoped<RoadmapService>();
 builder.Services.AddScoped<PortfolioService>();
 builder.Services.AddScoped<Roadmapper.Web.Components.Shared.TodoEvents>();
+// Rewrites linked Excel files (e.g. a customer matrix in OneDrive) when their contents change.
+builder.Services.AddHostedService<LinkedWorkbookWriter>();
 // The JSON API writes enums by name ("Tier1", "Active"), matching the database and .rmp files.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 

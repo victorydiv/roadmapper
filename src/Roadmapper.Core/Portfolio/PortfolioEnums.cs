@@ -101,3 +101,12 @@ public enum PriceFrequency { Monthly, Annual, OneTime }
 
 /// <summary>Where a price came from.</summary>
 public enum PriceSource { Quote, ListPrice, Estimate }
+
+/// <summary>How much a site needs a feature, in a fit check. Must have is also a gate: an application without it is out.</summary>
+public enum FeatureImportance { NotNeeded, NiceToHave, Important, MustHave }
+
+/// <summary>
+/// A fit check's answer: stay on the standard, switch to another application, the best fit (no standard is set), no
+/// application meets every must-have, or nothing is marked as needed yet.
+/// </summary>
+public enum FitVerdict { UseStandard, Switch, BestFit, NoneQualify, NothingSelected }

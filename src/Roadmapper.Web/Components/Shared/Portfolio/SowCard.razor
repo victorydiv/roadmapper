@@ -1,4 +1,4 @@
-@* A trading partner's statements of work, on its page. *@
+﻿@* A trading partner's statements of work, on its page: those written here and those uploaded to its development projects. *@
 @inject PortfolioService Svc
 
 <div class="card stack" style="margin-top:1rem">
@@ -6,10 +6,10 @@
         <h2 style="margin:0">Statements of work</h2>
         @if (sows.Count > 0)
         {
-            <span class="muted small">@sows.Count SOW@(sows.Count == 1 ? "" : "s") · @PortfolioUi.Money(sows.Where(s => s.Status == SowStatus.Approved).Sum(s => s.Totals.OneTime)) signed</span>
+            <span class="muted small">@sows.Count SOW@(sows.Count == 1 ? "" : "s") · @PortfolioUi.Money(sows.Where(s => s.IsSigned).Sum(s => s.OneTime)) signed · @PortfolioUi.Money(sows.Sum(s => s.Spend.Spent)) billed</span>
         }
         <span class="spacer"></span>
-        <a class="btn" href="/sows/new?customer=@PartnerId">+ New SOW</a>
+        <a class="btn" href="/sows/new?customer=@PartnerId">+ Write a SOW</a>
     </div>
     @if (sows.Count == 0)
     {
@@ -18,19 +18,44 @@
     else
     {
         <table class="tree">
-            <thead><tr><th>SOW #</th><th>Project</th><th>Site</th><th>Status</th><th class="num">One-time</th><th class="num">Annual</th><th>Prepared</th><th></th></tr></thead>
+            <thead><tr><th>SOW #</th><th>Project</th><th>Site / product</th><th>Status</th><th class="num">One-time</th><th class="num">Annual</th><th>Spent</th><th>Date</th><th></th></tr></thead>
             <tbody>
                 @foreach (var s in sows)
                 {
+                    var sp = s.Spend;
                     <tr>
                         <td class="mono">@s.Number</td>
-                        <td style="white-space:normal"><a href="/sows/@s.Id">@s.ProjectName</a></td>
-                        <td>@s.Site</td>
-                        <td><SowStatusBadge Status="s.Status" Expired="SowRules.IsExpired(s, Svc.Today)" /></td>
-                        <td class="num">@PortfolioUi.Money(s.Totals.OneTime)</td>
-                        <td class="num">@(s.Totals.Annual == 0 ? "–" : PortfolioUi.Money(s.Totals.Annual))</td>
-                        <td class="small">@PortfolioUi.Date(s.PreparedOn)</td>
-                        <td><a class="btn sm" href="/export/sows/@(s.Id).pdf" target="_blank">PDF</a></td>
+                        <td style="white-space:normal">
+                            <a href="@s.Target.Href">@s.Project</a>
+                            @if (s.IsUploaded) { <span class="badge sow-uploaded">Uploaded</span> }
+                        </td>
+                        <td>@(s.Site ?? s.ProductName)</td>
+                        <td>
+                            @if (s.Status is { } st) { <SowStatusBadge Status="st" Expired="s.Expired" /> }
+                            else if (s.DevStatus is { } ds) { <DevStatusBadge Status="ds" /> }
+                        </td>
+                        <td class="num">@PortfolioUi.Money(s.OneTime)</td>
+                        <td class="num">@(s.Annual == 0 ? "–" : PortfolioUi.Money(s.Annual))</td>
+                        <td>
+                            @if (sp.Entries > 0)
+                            {
+                                <a class="progress-cell" href="@s.Target.Href#billing" title="@PortfolioUi.Money(sp.Spent) of @PortfolioUi.Money(sp.Budget)">
+                                    <BudgetMeter Limit="sp.Budget" Used="sp.Spent" Css="@BudgetMeter.CssOf(sp.State)" />
+                                    <span class="@(sp.State == BudgetState.Over ? "overdue" : "")">@(sp.Percent is { } p ? $"{p:0}%" : PortfolioUi.Money(sp.Spent))</span>
+                                </a>
+                            }
+                        </td>
+                        <td class="small">@PortfolioUi.Date(s.Date)</td>
+                        <td>
+                            @if (s.IsUploaded)
+                            {
+                                @if (s.Document is { } d) { <a class="btn sm" href="@PortfolioUi.DocumentHref(d)" target="_blank" title="@d.Title">Open</a> }
+                            }
+                            else
+                            {
+                                <a class="btn sm" href="/export/sows/@(s.Target.Id).pdf" target="_blank">PDF</a>
+                            }
+                        </td>
                     </tr>
                 }
             </tbody>
@@ -42,7 +67,7 @@
     [Parameter, EditorRequired] public int PartnerId { get; set; }
     [Parameter] public string Name { get; set; } = "";
 
-    private List<Sow> sows = [];
+    private List<SowRegisterRow> sows = [];
 
-    protected override async Task OnParametersSetAsync() => sows = await Svc.GetSowsAsync(PartnerId);
+    protected override async Task OnParametersSetAsync() => sows = await Svc.GetSowRegisterAsync(PartnerId);
 }

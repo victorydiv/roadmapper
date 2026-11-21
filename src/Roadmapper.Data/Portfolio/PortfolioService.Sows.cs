@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core.Portfolio;
 
 namespace Roadmapper.Data.Portfolio;
@@ -14,7 +14,7 @@ public partial class PortfolioService
     public async Task<List<Sow>> GetSowsAsync(int? customerId = null)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        var q = db.Sows.AsNoTracking().Include(s => s.Lines).AsQueryable();
+        var q = db.Sows.AsNoTracking().Include(s => s.Lines).Include(s => s.Billing).AsSplitQuery().AsQueryable();
         if (customerId is { } cid) q = q.Where(s => s.CustomerId == cid);
         return (await q.ToListAsync()).OrderByDescending(s => s.PreparedOn).ThenByDescending(s => s.Id).ToList();
     }
@@ -22,7 +22,7 @@ public partial class PortfolioService
     public async Task<Sow?> GetSowAsync(int id)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        var sow = await db.Sows.AsNoTracking().Include(s => s.Lines).Include(s => s.Customer).FirstOrDefaultAsync(s => s.Id == id);
+        var sow = await db.Sows.AsNoTracking().Include(s => s.Lines).Include(s => s.Billing).Include(s => s.Customer).AsSplitQuery().FirstOrDefaultAsync(s => s.Id == id);
         sow?.Lines.Sort((a, b) => a.SortOrder != b.SortOrder ? a.SortOrder.CompareTo(b.SortOrder) : a.Id.CompareTo(b.Id));
         return sow;
     }
@@ -66,6 +66,25 @@ public partial class PortfolioService
         sow.Status = status;
         sow.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>The development project a SOW was turned into, with its product; null when it hasn't been.</summary>
+    public async Task<DevProject?> GetDevProjectForSowAsync(int sowId)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync();
+        return await db.DevProjects.AsNoTracking().Include(p => p.Product).FirstOrDefaultAsync(p => p.SowId == sowId);
+    }
+
+    /// <summary>
+    /// A new project for <paramref name="productId"/> filled in from a signed SOW (see <see cref="SowConversion"/>), to
+    /// review and save in the project editor. Nothing is saved yet.
+    /// </summary>
+    public async Task<DevProjectDraft> DraftDevProjectFromSowAsync(int sowId, int productId)
+    {
+        var sow = await GetSowAsync(sowId) ?? throw NotFound("SOW");
+        if (!SowConversion.CanConvert(sow.Status)) throw new InvalidOperationException("Only a signed SOW can become a development project.");
+        if (await GetDevProjectForSowAsync(sowId) is { } existing) throw new InvalidOperationException($"This SOW already has a development project: {existing.Name}.");
+        return SowConversion.ToDevProject(sow, productId, await GetDevCostCategoriesAsync());
     }
 
     public async Task DeleteSowAsync(int id)

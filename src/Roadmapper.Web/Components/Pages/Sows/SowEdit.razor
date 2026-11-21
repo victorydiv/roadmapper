@@ -1,6 +1,7 @@
-@page "/sows/new"
+﻿@page "/sows/new"
 @page "/sows/{Id:int}"
 @inject PortfolioService Svc
+@inject RoadmapService Roadmaps
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
@@ -29,6 +30,11 @@ else
                 <SowStatusBadge Status="draft.Status" Expired="Expired" />
                 @if (draft.Number is { Length: > 0 } n) { <span class="muted">SOW @n</span> }
                 @if (!string.IsNullOrWhiteSpace(draft.CustomerName)) { <span class="muted">· @draft.CustomerName@(draft.Site is { Length: > 0 } st ? $", {st}" : "")</span> }
+                @if (project is { } proj)
+                {
+                    <span class="muted">· Project <a href="@PortfolioUi.DevProjectHref(proj.ProductId, proj.Id)" title="Its development project, in the product's pipeline">@proj.Name</a> (@(proj.Product?.Name))</span>
+                    <DevStatusBadge Status="proj.Status" />
+                }
                 @if (Dirty) { <span class="badge todo-remind">Unsaved changes</span> }
                 else if (savedFlash) { <span class="badge cheapest">Saved</span> }
             </div>
@@ -37,6 +43,12 @@ else
         @if (!draft.IsNew)
         {
             <a class="btn" href="/sows/new?copy=@draft.Id" title="Start a new SOW from this one: same customer, text and costs">Duplicate</a>
+            @if (project is null)
+            {
+                var canConvert = SowConversion.CanConvert(savedStatus) && !Dirty;
+                <button class="btn" disabled="@(!canConvert)" @onclick="ToggleProductChooserAsync"
+                        title="@(canConvert ? "Add this SOW to a product's development pipeline as a project, with its costs as the budget" : Dirty ? "Save your changes first" : "Mark the SOW Signed (and save) first")">Create development project…</button>
+            }
             @if (confirmDelete)
             {
                 <button class="btn danger" @onclick="DeleteAsync">Delete this SOW</button>
@@ -55,6 +67,28 @@ else
     @if (error is not null)
     {
         <div class="alert" style="margin-bottom:1rem">@error</div>
+    }
+
+    @if (choosingProduct && project is null)
+    {
+        <div class="card stack" style="margin-bottom:1rem">
+            <div class="row">
+                <b>Create a development project in which product's pipeline?</b>
+                <span class="spacer"></span>
+                <button class="btn icon" title="Close" @onclick="() => choosingProduct = false">✕</button>
+            </div>
+            <div class="muted small">
+                The project is filled in from this SOW: its name, customer, SOW number (as the reference), overview and one-time costs (as the cost breakdown, each
+                SOW category matched to a cost category; check them before saving).@(totals.Annual != 0 ? $" Annual costs ({PortfolioUi.Money(totals.Annual)} a year) aren't included." : "")
+                The project stays linked to this SOW, and billing is still recorded here.
+            </div>
+            <div class="row" style="flex-wrap:wrap;gap:.4rem">
+                @foreach (var p in products)
+                {
+                    <button class="btn sm" @onclick="() => StartProjectAsync(p)">@p.Name</button>
+                }
+            </div>
+        </div>
     }
 
     <div class="sow-layout">
@@ -229,6 +263,11 @@ else
                     </div>
                 }
             </div>
+
+            @if (!draft.IsNew)
+            {
+                <SowBillingPanel Target="BillingTarget.OfSow(draft.Id)" Version="savedVersion" WarnPercent="settings.BudgetWarnPercent" />
+            }
         </div>
 
         <aside class="card stack sow-summary">
@@ -264,6 +303,11 @@ else
             }
         </aside>
     </div>
+
+    @if (converting is { } conv && convertOptions is not null)
+    {
+        <DevProjectEditor Draft="conv" ProductName="@convertProductName" Categories="convertCategories" Options="convertOptions" ShowBillingLink="false" OnClose="OnProjectEditorClosedAsync" />
+    }
 }
 
 @code {
@@ -280,7 +324,17 @@ else
     private string savedSnapshot = "", loadedKey = "-";
     private string? error;
     private bool notFound, saving, savedFlash, confirmDelete;
+    private int savedVersion;
     private DateOnly today;
+    /// <summary>The development project this SOW was turned into, if any, and the status the SOW was last saved with.</summary>
+    private DevProject? project;
+    private SowStatus savedStatus;
+    private bool choosingProduct;
+    private List<ProductSummary> products = [];
+    private DevProjectDraft? converting;
+    private string convertProductName = "";
+    private DevProjectOptions? convertOptions;
+    private List<DevCostCategory> convertCategories = [];
 
     private SowTotals totals => draft?.Totals ?? SowRules.Totals([]);
     private decimal LaborHours => draft?.Lines.Where(l => SowRules.IsLabor(l.Category) && (l.Unit ?? "hour").StartsWith("hour", StringComparison.OrdinalIgnoreCase)).Sum(l => l.Quantity) ?? 0;
@@ -307,6 +361,8 @@ else
             if (await Svc.GetSowAsync(id) is not { } sow) { notFound = true; return; }
             draft = SowDraft.From(sow);
             savedSnapshot = Snapshot(draft);
+            savedStatus = sow.Status;
+            project = await Svc.GetDevProjectForSowAsync(id);
         }
         else
         {
@@ -383,12 +439,43 @@ else
             var wasNew = draft.IsNew;
             draft.Id = await Svc.SaveSowAsync(draft);
             savedSnapshot = Snapshot(draft);
+            savedStatus = draft.Status;
             savedFlash = true;
+            savedVersion++;
             if (wasNew) Nav.NavigateTo($"/sows/{draft.Id}", replace: true);
             suggestions = await Svc.GetSowSuggestionsAsync(draft.CustomerId);
         }
         catch (InvalidOperationException ex) { error = ex.Message; }
         finally { saving = false; }
+    }
+
+    private async Task ToggleProductChooserAsync()
+    {
+        choosingProduct = !choosingProduct;
+        if (choosingProduct && products.Count == 0)
+            products = (await Roadmaps.GetProductsAsync()).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>Opens the project editor over this page, filled in from the SOW; nothing is saved until it's saved there.</summary>
+    private async Task StartProjectAsync(ProductSummary p)
+    {
+        if (draft is null) return;
+        error = null;
+        try
+        {
+            convertCategories = await Svc.GetDevCostCategoriesAsync();
+            convertOptions = await Svc.GetDevProjectOptionsAsync(p.Id);
+            convertProductName = p.Name;
+            converting = await Svc.DraftDevProjectFromSowAsync(draft.Id, p.Id);
+            choosingProduct = false;
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+    }
+
+    private async Task OnProjectEditorClosedAsync(bool changed)
+    {
+        converting = null;
+        if (draft is not null) project = await Svc.GetDevProjectForSowAsync(draft.Id);
     }
 
     private async Task DeleteAsync()

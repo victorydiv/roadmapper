@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core;
 using Roadmapper.Core.Portfolio;
 using Roadmapper.Data.Portfolio;
@@ -52,6 +52,9 @@ public class RoadmapDbContext(DbContextOptions<RoadmapDbContext> options) : DbCo
     public DbSet<PricingLine> PricingLines => Set<PricingLine>();
     public DbSet<AppDeployment> Deployments => Set<AppDeployment>();
     public DbSet<SiteProfile> SiteProfiles => Set<SiteProfile>();
+    public DbSet<ComparisonSettings> ComparisonSettings => Set<ComparisonSettings>();
+    public DbSet<FitCheck> FitChecks => Set<FitCheck>();
+    public DbSet<FitRequirement> FitRequirements => Set<FitRequirement>();
     public DbSet<DevProject> DevProjects => Set<DevProject>();
     public DbSet<DevCostCategory> DevCostCategories => Set<DevCostCategory>();
     public DbSet<DevCostLine> DevCostLines => Set<DevCostLine>();
@@ -63,6 +66,13 @@ public class RoadmapDbContext(DbContextOptions<RoadmapDbContext> options) : DbCo
     public DbSet<SowLine> SowLines => Set<SowLine>();
     public DbSet<SowRate> SowRates => Set<SowRate>();
     public DbSet<SowSettings> SowSettings => Set<SowSettings>();
+    public DbSet<SowBillingEntry> SowBilling => Set<SowBillingEntry>();
+
+    /// <summary>User counts recorded for applications, compared with <see cref="Application.MaxUsers"/>.</summary>
+    public DbSet<UserAudit> UserAudits => Set<UserAudit>();
+
+    /// <summary>Excel files kept up to date in a (OneDrive) folder, one per comparison. Paths are this PC's, so not in backups.</summary>
+    public DbSet<LinkedWorkbook> LinkedWorkbooks => Set<LinkedWorkbook>();
 
     /// <summary>Turned off while re-deriving rollups and scores, so history only shows deliberate edits.</summary>
     public bool AuditEnabled { get; set; } = true;
@@ -215,5 +225,16 @@ public class RoadmapDbContext(DbContextOptions<RoadmapDbContext> options) : DbCo
 
         b.ConfigurePortfolio();
         b.ConfigureSows();
+
+        b.Entity<LinkedWorkbook>(e =>
+        {
+            e.ToTable("LinkedWorkbooks");
+            e.Property(l => l.Category).HasConversion<string>().HasMaxLength(30);
+            e.Property(l => l.Content).HasConversion<string>().HasMaxLength(20);
+            e.Property(l => l.Path).IsRequired().HasMaxLength(LinkedWorkbookRules.MaxPathLength);
+            e.Property(l => l.LastHash).HasMaxLength(64);
+            e.Property(l => l.LastError).HasMaxLength(500);
+            e.HasIndex(l => l.Category).IsUnique();
+        });
     }
 }

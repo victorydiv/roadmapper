@@ -25,7 +25,7 @@ public partial class PortfolioService
 {
     private static IQueryable<DevProject> WithDetails(IQueryable<DevProject> q) => q
         .Include(p => p.CostLines).ThenInclude(l => l.Category)
-        .Include(p => p.Customer).Include(p => p.Application).Include(p => p.Vendor).Include(p => p.RoadmapItem);
+        .Include(p => p.Customer).Include(p => p.Application).Include(p => p.Vendor).Include(p => p.RoadmapItem).Include(p => p.Product).Include(p => p.Sow);
 
     /// <summary>A product's development projects in pipeline order, then by target date and name, with their cost lines.</summary>
     public async Task<List<DevProject>> GetDevProjectsAsync(int productId)
@@ -92,6 +92,13 @@ public partial class PortfolioService
         var lines = draft.Lines.Where(l => !l.IsBlank).ToList();
         var categoryIds = await db.DevCostCategories.Select(c => c.Id).ToListAsync();
         if (lines.Any(l => !categoryIds.Contains(l.CategoryId))) throw NotFound("Cost category");
+        if (draft.IsNew && draft.SowId is > 0 and var sowId)
+        {
+            var sowStatus = await db.Sows.Where(s => s.Id == sowId).Select(s => (SowStatus?)s.Status).FirstOrDefaultAsync() ?? throw NotFound("SOW");
+            if (!SowConversion.CanConvert(sowStatus)) throw new InvalidOperationException("Only a signed SOW can become a development project.");
+            if (await db.DevProjects.Where(p => p.SowId == sowId).Select(p => p.Name).FirstOrDefaultAsync() is { } existing)
+                throw new InvalidOperationException($"This SOW already has a development project: {existing}.");
+        }
 
         DevProject project;
         if (draft.IsNew)
@@ -141,11 +148,11 @@ public partial class PortfolioService
         await db.SaveChangesAsync();
     }
 
-    /// <summary>Deletes a project and its cost lines. Its documents stay, no longer attached to it.</summary>
+    /// <summary>Deletes a project, its cost lines and its billing. Its documents stay, no longer attached to it.</summary>
     public async Task DeleteDevProjectAsync(int id)
     {
         await using var db = await dbFactory.CreateDbContextAsync();
-        if (await db.DevProjects.Include(p => p.CostLines).FirstOrDefaultAsync(p => p.Id == id) is not { } project) return;
+        if (await db.DevProjects.Include(p => p.CostLines).Include(p => p.Billing).FirstOrDefaultAsync(p => p.Id == id) is not { } project) return;
         foreach (var doc in await db.Documents.Where(d => d.DevProjectId == id).ToListAsync()) doc.DevProjectId = null;
         db.DevProjects.Remove(project);
         await db.SaveChangesAsync();
@@ -209,6 +216,9 @@ public partial class PortfolioService
         var used = await db.DevCostLines.CountAsync(l => l.CategoryId == id);
         if (used > 0)
             throw new InvalidOperationException($"“{row.Name}” is used by {used} cost line{(used == 1 ? "" : "s")}. Change those lines to another category first.");
+        var billed = await db.SowBilling.CountAsync(b => b.DevCategoryId == id);
+        if (billed > 0)
+            throw new InvalidOperationException($"“{row.Name}” is used by {billed} billing entr{(billed == 1 ? "y" : "ies")}. Change those entries to another category first.");
         db.DevCostCategories.Remove(row);
         await db.SaveChangesAsync();
     }

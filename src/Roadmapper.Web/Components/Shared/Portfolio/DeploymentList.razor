@@ -10,7 +10,11 @@
         {
             <a class="small" href="@PortfolioUi.CapabilitiesHref(c, "customers")">@PortfolioText.Label(c) customer matrix →</a>
         }
-        <button class="btn" disabled="@(Choices.Count == 0)" title="@(Choices.Count == 0 ? "No applications to assign" : null)" @onclick="New">@(ForCustomer ? "+ Assign application" : "+ Assign to customer")</button>
+        @if (!ForCustomer)
+        {
+            <button class="btn" disabled="@(Choices.Count == 0)" title="Paste a list of customers and assign @Name to all of them" @onclick="() => New(DeploymentEditor.SeveralCustomers)">+ Add customers from a list</button>
+        }
+        <button class="btn" disabled="@(Choices.Count == 0)" title="@(Choices.Count == 0 ? "No applications to assign" : null)" @onclick="() => New()">@(ForCustomer ? "+ Assign application" : "+ Assign to customer")</button>
     </div>
     @if (rows.Count == 0)
     {
@@ -109,12 +113,12 @@
         partners = await Svc.GetPartnersAsync();
     }
 
-    private void New()
+    private void New(int partnerId = 0)
     {
         if (Choices.Count == 0) return;
         editing = ForCustomer
             ? DeploymentDraft.New(Choices[0].Category, 0, PartnerId!.Value)
-            : DeploymentDraft.New(Choices[0].Category, ApplicationId!.Value);
+            : DeploymentDraft.New(Choices[0].Category, ApplicationId!.Value, partnerId);
     }
 
     private async Task OnClosed(bool changed)

@@ -1,4 +1,4 @@
-using Microsoft.Data.Sqlite;
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Roadmapper.Core.Exchange;
 using Roadmapper.Core.Portfolio;
@@ -21,6 +21,26 @@ public class CustomerMatrixTests
         Assert.Equal(["AZ", "CO", "FL"], DeploymentRules.SplitSites(" AZ, CO;FL\naz , "));
         Assert.Equal([null], DeploymentRules.SplitSites("  "));
         Assert.Equal([null], DeploymentRules.SplitSites(null));
+    }
+
+    [Fact]
+    public void Customer_lists_split_on_commas_and_lines_and_keep_company_suffixes()
+    {
+        Assert.Equal(["Acme, Inc.", "Oatly", "Hisense", "Bob Evans Farms, LLC", "Kraft"],
+            DeploymentRules.SplitCustomers(" Acme, Inc., Oatly;Hisense\r\nBob Evans Farms, LLC\n\toatly, Kraft, "));
+        Assert.Empty(DeploymentRules.SplitCustomers(" , ;"));
+        // A suffix on its own can't attach to anything, so it's kept as a name.
+        Assert.Equal(["Inc"], DeploymentRules.SplitCustomers("Inc"));
+    }
+
+    [Fact]
+    public void A_customer_list_needs_an_app_names_and_a_new_entry()
+    {
+        Assert.Null(new DeploymentDraft { ApplicationId = 1, CustomerNames = "Oatly, Hisense" }.ValidateForCustomers());
+        Assert.NotNull(new DeploymentDraft { CustomerNames = "Oatly" }.ValidateForCustomers());
+        Assert.NotNull(new DeploymentDraft { ApplicationId = 1, CustomerNames = " , " }.ValidateForCustomers());
+        Assert.NotNull(new DeploymentDraft { Id = 3, ApplicationId = 1, CustomerNames = "Oatly" }.ValidateForCustomers());
+        Assert.NotNull(new DeploymentDraft { ApplicationId = 1, CustomerNames = new string('x', 300) }.ValidateForCustomers());
     }
 
     [Fact]
@@ -116,6 +136,39 @@ public sealed class DeploymentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task A_list_of_customers_adds_the_new_ones_and_skips_those_that_have_it()
+    {
+        var opendock = await AppAsync("OpenDock");
+        var existing = await _svc.SavePartnerAsync(new TradingPartnerDraft { Name = "Oatly", Type = PartnerType.Customer });
+        await _svc.SaveDeploymentAsync(new DeploymentDraft { Category = AppCategory.YMS, ApplicationId = opendock, TradingPartnerId = existing });
+
+        var result = await _svc.AssignToCustomersAsync(new DeploymentDraft
+        {
+            Category = AppCategory.YMS, ApplicationId = opendock, CustomerNames = "oatly, Hisense, Acme, Inc.\nBob Evans",
+            Status = DeploymentStatus.Pipeline, Note = "From the October list",
+        });
+        Assert.Equal("OpenDock", result.Application);
+        Assert.Equal(3, result.Assigned);
+        Assert.Equal(["Hisense", "Acme, Inc.", "Bob Evans"], result.NewCustomers);
+        Assert.Equal(["Oatly"], result.AlreadyAssigned);
+
+        var partners = await _svc.GetPartnersAsync();
+        Assert.Equal(4, partners.Count);
+        Assert.All(partners, p => Assert.Equal(PartnerType.Customer, p.Type));
+        var deps = await _svc.GetDeploymentsForApplicationAsync(opendock);
+        Assert.Equal(4, deps.Count);
+        Assert.All(deps.Where(d => d.TradingPartnerId != existing), d => Assert.Equal((DeploymentStatus.Pipeline, "From the October list", (string?)null), (d.Status, d.Note, d.Site)));
+
+        // Sites apply to every customer; running it again adds only what's missing.
+        var again = await _svc.AssignToCustomersAsync(new DeploymentDraft
+        {
+            Category = AppCategory.YMS, ApplicationId = opendock, CustomerNames = "Hisense, Kraft", Sites = "AZ",
+        });
+        Assert.Equal((2, 1, 0), (again.Assigned, again.NewCustomers.Count, again.AlreadyAssigned.Count));
+        Assert.Equal(6, (await _svc.GetDeploymentsForApplicationAsync(opendock)).Count);
+    }
+
+    [Fact]
     public async Task Only_applications_in_the_comparison_and_deletes_cascade()
     {
         var wms = await AppAsync("Blue Yonder Cloud", AppCategory.WMS);
@@ -132,6 +185,33 @@ public sealed class DeploymentServiceTests : IDisposable
 
         await _svc.DeletePartnerAsync(partner);
         Assert.Empty(await _svc.GetDeploymentsForApplicationAsync(wms));
+    }
+
+    [Fact]
+    public async Task Inactive_customers_are_left_off_the_matrix_and_come_back_when_reactivated()
+    {
+        var opendock = await AppAsync("OpenDock");
+        var oatly = await _svc.SavePartnerAsync(new TradingPartnerDraft { Name = "Oatly", Type = PartnerType.Customer });
+        await _svc.SaveDeploymentAsync(new DeploymentDraft { Category = AppCategory.YMS, ApplicationId = opendock, TradingPartnerId = oatly, Sites = "UT" });
+        await _svc.SaveDeploymentAsync(new DeploymentDraft { Category = AppCategory.YMS, ApplicationId = opendock, NewCustomerName = "Hisense" });
+
+        await _svc.SavePartnerAsync(new TradingPartnerDraft { Id = oatly, Name = "Oatly", Type = PartnerType.Customer, Status = PartnerStatus.Inactive });
+        Assert.Equal(["Hisense"], (await _svc.GetDeploymentsAsync(AppCategory.YMS)).Select(d => d.TradingPartner!.Name));
+        Assert.Equal(["Hisense"], (await _svc.GetDeploymentsForApplicationAsync(opendock)).Select(d => d.TradingPartner!.Name));
+        Assert.Equal(["Oatly"], await _svc.GetInactiveDeployedCustomersAsync(AppCategory.YMS));
+        // Still on the customer's own page, in exports and backups.
+        Assert.Single(await _svc.GetDeploymentsForPartnerAsync(oatly));
+        Assert.Equal(2, (await _svc.GetDeploymentsAsync(AppCategory.YMS, includeInactive: true)).Count);
+
+        // Pasting an inactive customer's name doesn't assign it (it wouldn't show).
+        var wms = await AppAsync("Kaleris");
+        var r = await _svc.AssignToCustomersAsync(new DeploymentDraft { Category = AppCategory.YMS, ApplicationId = wms, CustomerNames = "oatly, Hisense" });
+        Assert.Equal(1, r.Assigned);
+        Assert.Equal(["Oatly"], r.Inactive);
+
+        await _svc.SavePartnerAsync(new TradingPartnerDraft { Id = oatly, Name = "Oatly", Type = PartnerType.Customer, Status = PartnerStatus.Active });
+        Assert.Equal(3, (await _svc.GetDeploymentsAsync(AppCategory.YMS)).Count);
+        Assert.Empty(await _svc.GetInactiveDeployedCustomersAsync(AppCategory.YMS));
     }
 
     [Fact]

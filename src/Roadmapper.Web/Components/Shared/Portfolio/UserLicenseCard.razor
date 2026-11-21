@@ -1,0 +1,160 @@
+@* An application's user limit and its user audits, on its page. Changes save straight away. *@
+@inject PortfolioService Svc
+
+<div class="card stack" style="margin-top:1rem" id="licenses">
+    <div class="row">
+        <h2 style="margin:0">User licenses</h2>
+        <span class="muted small">How many users the license allows, against user counts from audits.</span>
+        <span class="spacer"></span>
+        <a class="small" href="/portfolio/licenses">All applications →</a>
+    </div>
+
+    @if (usage is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else
+    {
+        <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+            <label class="field" style="width:150px" title="Leave blank when the license has no user limit">Users allowed
+                <input type="number" min="0" @bind="max" @bind:event="oninput" placeholder="no limit" />
+            </label>
+            @if (max != App.MaxUsers)
+            {
+                <button class="btn primary" style="margin-bottom:.3rem" @onclick="SaveMaxAsync">Save limit</button>
+            }
+            @if (usage.Latest is { } latest)
+            {
+                <div class="stack" style="gap:.2rem;min-width:260px;flex:1">
+                    <div class="small inline-gap">
+                        <b>@latest.UserCount.ToString("#,0")</b> users on @PortfolioUi.Date(latest.AuditedOn)
+                        @if (usage.MaxUsers is { } m) { <span class="muted">of @m.ToString("#,0") allowed</span> }
+                        <span class="badge lstate-@usage.State">@LicenseRules.Label(usage.State)</span>
+                    </div>
+                    @if (usage.MaxUsers is { } lim)
+                    {
+                        <div class="progress-cell">
+                            <BudgetMeter Limit="lim" Used="latest.UserCount" Css="@BudgetMeter.CssOf(usage.State)" />
+                            <span>@usage.Percent%@(usage.Spare is { } s ? s < 0 ? $" · {-s:#,0} over" : $" · {s:#,0} spare" : "")</span>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+            <label class="field" style="width:160px">Audit date
+                <InputDate @bind-Value="draft.AuditedOn" />
+            </label>
+            <label class="field" style="width:130px">Users counted
+                <input type="number" min="0" @bind="draft.UserCount" @bind:event="oninput" />
+            </label>
+            <label class="field" style="flex:1;min-width:180px">Note
+                <input @bind="draft.Note" placeholder="optional, e.g. from the admin console" />
+            </label>
+            <button class="btn" style="margin-bottom:.3rem" disabled="@(draft.UserCount is null)" @onclick="AddAsync">Record count</button>
+        </div>
+        @if (error is not null)
+        {
+            <div class="alert">@error</div>
+        }
+
+        @if (audits.Count > 0)
+        {
+            <table class="tree">
+                <thead><tr><th>Audited</th><th class="num">Users</th><th class="num">Allowed then</th><th class="num">Used</th><th class="num">Change</th><th>Note</th><th></th></tr></thead>
+                <tbody>
+                    @for (var i = 0; i < audits.Count; i++)
+                    {
+                        var a = audits[i];
+                        var prev = i + 1 < audits.Count ? audits[i + 1] : null;
+                        var state = LicenseRules.State(a.MaxUsers, a.UserCount);
+                        <tr>
+                            <td class="small nowrap">@PortfolioUi.Date(a.AuditedOn)</td>
+                            <td class="num">@a.UserCount.ToString("#,0")</td>
+                            <td class="num">@(a.MaxUsers?.ToString("#,0") ?? "–")</td>
+                            <td class="num"><span class="badge lstate-@state" title="@LicenseRules.Label(state)">@(a.MaxUsers is > 0 ? $"{Math.Round(a.UserCount * 100m / a.MaxUsers.Value):0}%" : LicenseRules.Label(state))</span></td>
+                            <td class="num small">@(prev is null ? "" : (a.UserCount - prev.UserCount) switch { 0 => "–", > 0 and var n => $"▲ {n:#,0}", var n => $"▼ {-n:#,0}" })</td>
+                            <td class="small muted" style="white-space:normal">@a.Note</td>
+                            <td class="nowrap">
+                                @if (deletingId == a.Id)
+                                {
+                                    <button class="btn sm danger" @onclick="() => DeleteAsync(a.Id)">Delete</button>
+                                    <button class="btn sm" @onclick="() => deletingId = null">Keep</button>
+                                }
+                                else
+                                {
+                                    <button class="btn sm" @onclick="() => deletingId = a.Id">Delete</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Application App { get; set; } = default!;
+    /// <summary>Called after the limit changes, so the page can reload the application.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private List<UserAudit> audits = [];
+    private LicenseUsage? usage;
+    private UserAuditDraft draft = new();
+    private int? max, deletingId;
+    private string? error;
+    private int loadedFor = -1;
+    private int? loadedMax;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == App.Id && loadedMax == App.MaxUsers) return;
+        (loadedFor, loadedMax) = (App.Id, App.MaxUsers);
+        max = App.MaxUsers;
+        draft = new UserAuditDraft { ApplicationId = App.Id, AuditedOn = Svc.Today };
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        audits = await Svc.GetUserAuditsAsync(App.Id);
+        usage = LicenseRules.Usage(App, audits);
+    }
+
+    private async Task SaveMaxAsync()
+    {
+        error = null;
+        try
+        {
+            await Svc.SetMaxUsersAsync(App.Id, max);
+            App.MaxUsers = max;
+            loadedMax = max;
+            await LoadAsync();
+            await Changed.InvokeAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+    }
+
+    private async Task AddAsync()
+    {
+        error = null;
+        if (draft.Validate() is { } bad) { error = bad; return; }
+        if (max != App.MaxUsers) await SaveMaxAsync();
+        try
+        {
+            await Svc.RecordUserAuditsAsync([draft]);
+            draft = new UserAuditDraft { ApplicationId = App.Id, AuditedOn = draft.AuditedOn };
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+    }
+
+    private async Task DeleteAsync(int id)
+    {
+        deletingId = null;
+        await Svc.DeleteUserAuditAsync(id);
+        await LoadAsync();
+    }
+}

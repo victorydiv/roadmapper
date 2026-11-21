@@ -263,6 +263,9 @@ namespace Roadmapper.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("MaxUsers")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -557,6 +560,28 @@ namespace Roadmapper.Data.Migrations
                     b.HasIndex("ApplicationId");
 
                     b.ToTable("ComparisonMembers", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.ComparisonSettings", b =>
+                {
+                    b.Property<string>("Category")
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("StandardApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SwitchMargin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Category");
+
+                    b.HasIndex("StandardApplicationId");
+
+                    b.ToTable("ComparisonSettings", (string)null);
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Contact", b =>
@@ -942,6 +967,9 @@ namespace Roadmapper.Data.Migrations
                     b.Property<int?>("RoadmapItemId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("SowId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -965,6 +993,9 @@ namespace Roadmapper.Data.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("RoadmapItemId");
+
+                    b.HasIndex("SowId")
+                        .IsUnique();
 
                     b.HasIndex("VendorId");
 
@@ -1033,6 +1064,85 @@ namespace Roadmapper.Data.Migrations
                     b.HasIndex("ApplicationId");
 
                     b.ToTable("FeatureAssessments", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FitCheck", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ChosenApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("RecommendedApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SiteProfileId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("TradingPartnerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Verdict")
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Category");
+
+                    b.HasIndex("ChosenApplicationId");
+
+                    b.HasIndex("SiteProfileId");
+
+                    b.HasIndex("TradingPartnerId");
+
+                    b.ToTable("FitChecks", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FitRequirement", b =>
+                {
+                    b.Property<int>("FitCheckId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FeatureId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Importance")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("FitCheckId", "FeatureId");
+
+                    b.HasIndex("FeatureId");
+
+                    b.ToTable("FitRequirements", (string)null);
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>
@@ -1192,6 +1302,52 @@ namespace Roadmapper.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_IntegrationRisks_Scale", "\"Likelihood\" BETWEEN 1 AND 5 AND \"Impact\" BETWEEN 1 AND 5");
                         });
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.LinkedWorkbook", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastErrorAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastWrittenAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Category")
+                        .IsUnique();
+
+                    b.ToTable("LinkedWorkbooks", (string)null);
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.PortfolioAuditEntry", b =>
@@ -1683,6 +1839,65 @@ namespace Roadmapper.Data.Migrations
                     b.HasIndex("Status");
 
                     b.ToTable("Sows", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.SowBillingEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("BilledOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("DevCategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("DevProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("Hours")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SowId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DevCategoryId");
+
+                    b.HasIndex("DevProjectId");
+
+                    b.HasIndex("SowId");
+
+                    b.ToTable("SowBilling", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SowBilling_OneTarget", "(\"SowId\" IS NULL) <> (\"DevProjectId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.SowLine", b =>
@@ -2248,6 +2463,11 @@ namespace Roadmapper.Data.Migrations
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("BudgetWarnPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(80);
+
                     b.Property<string>("CostFootnote")
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
@@ -2285,6 +2505,7 @@ namespace Roadmapper.Data.Migrations
                         {
                             Id = 1,
                             Agreement = "This Statement of Work describes the services Kenco shall supply, perform, and deliver in accordance with this Statement of Work and the Master Agreement. This Statement of Work is executed by a duly authorized representative of the parties as of the date set forth below.",
+                            BudgetWarnPercent = 80,
                             CostFootnote = "Total costs above do not include any charges from Kenco Logistics Services (KLS) such as management fees, G&A fees, or Cost of Working Capital charges.",
                             DefaultAssumptions = "- Standard documents and labels will be used",
                             DefaultSchedule = "- Development to commence upon approval\n- QA schedule based on code completion\n- Go-live based upon testing completion\n- Once a firm schedule is determined, the customer will be notified",
@@ -2433,6 +2654,38 @@ namespace Roadmapper.Data.Migrations
                     b.HasIndex("RelationshipOwnerId");
 
                     b.ToTable("TradingPartners", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.UserAudit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("AuditedOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("MaxUsers")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId", "AuditedOn");
+
+                    b.ToTable("UserAudits", (string)null);
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Vendor", b =>
@@ -3109,6 +3362,16 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Application");
                 });
 
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.ComparisonSettings", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.Application", "StandardApplication")
+                        .WithMany()
+                        .HasForeignKey("StandardApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("StandardApplication");
+                });
+
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Contact", b =>
                 {
                     b.HasOne("Roadmapper.Core.Portfolio.TradingPartner", "TradingPartner")
@@ -3258,6 +3521,11 @@ namespace Roadmapper.Data.Migrations
                         .HasForeignKey("RoadmapItemId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Roadmapper.Core.Portfolio.Sow", "Sow")
+                        .WithMany()
+                        .HasForeignKey("SowId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Roadmapper.Core.Portfolio.Vendor", "Vendor")
                         .WithMany()
                         .HasForeignKey("VendorId")
@@ -3270,6 +3538,8 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Product");
 
                     b.Navigation("RoadmapItem");
+
+                    b.Navigation("Sow");
 
                     b.Navigation("Vendor");
                 });
@@ -3299,6 +3569,49 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Feature");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FitCheck", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.Application", "ChosenApplication")
+                        .WithMany()
+                        .HasForeignKey("ChosenApplicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Roadmapper.Core.Portfolio.SiteProfile", "SiteProfile")
+                        .WithMany()
+                        .HasForeignKey("SiteProfileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Roadmapper.Core.Portfolio.TradingPartner", "TradingPartner")
+                        .WithMany()
+                        .HasForeignKey("TradingPartnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ChosenApplication");
+
+                    b.Navigation("SiteProfile");
+
+                    b.Navigation("TradingPartner");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FitRequirement", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.CapabilityFeature", "Feature")
+                        .WithMany()
+                        .HasForeignKey("FeatureId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Roadmapper.Core.Portfolio.FitCheck", "FitCheck")
+                        .WithMany("Requirements")
+                        .HasForeignKey("FitCheckId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Feature");
+
+                    b.Navigation("FitCheck");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>
@@ -3504,6 +3817,30 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.SowBillingEntry", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.DevCostCategory", "DevCategory")
+                        .WithMany()
+                        .HasForeignKey("DevCategoryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Roadmapper.Core.Portfolio.DevProject", "DevProject")
+                        .WithMany("Billing")
+                        .HasForeignKey("DevProjectId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("Roadmapper.Core.Portfolio.Sow", "Sow")
+                        .WithMany("Billing")
+                        .HasForeignKey("SowId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("DevCategory");
+
+                    b.Navigation("DevProject");
+
+                    b.Navigation("Sow");
+                });
+
             modelBuilder.Entity("Roadmapper.Core.Portfolio.SowLine", b =>
                 {
                     b.HasOne("Roadmapper.Core.Portfolio.Sow", "Sow")
@@ -3568,6 +3905,17 @@ namespace Roadmapper.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("RelationshipOwner");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.UserAudit", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.Application", "Application")
+                        .WithMany("UserAudits")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Vendor", b =>
@@ -3712,6 +4060,8 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Initiatives");
 
                     b.Navigation("SupportContacts");
+
+                    b.Navigation("UserAudits");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Benefit", b =>
@@ -3746,7 +4096,14 @@ namespace Roadmapper.Data.Migrations
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.DevProject", b =>
                 {
+                    b.Navigation("Billing");
+
                     b.Navigation("CostLines");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FitCheck", b =>
+                {
+                    b.Navigation("Requirements");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>
@@ -3756,6 +4113,8 @@ namespace Roadmapper.Data.Migrations
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Sow", b =>
                 {
+                    b.Navigation("Billing");
+
                     b.Navigation("Lines");
                 });
 

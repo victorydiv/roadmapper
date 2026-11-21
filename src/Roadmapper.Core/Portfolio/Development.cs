@@ -36,10 +36,21 @@ public class DevProject
     public DateOnly? TargetDate { get; set; }
     /// <summary>When it was deployed / completed; set to the day it's marked Complete when left blank.</summary>
     public DateOnly? CompletedOn { get; set; }
+    /// <summary>
+    /// The signed SOW written here that it was created from (<see cref="SowConversion"/>), if any. Its billing is then
+    /// recorded on that SOW, not on the project.
+    /// </summary>
+    public int? SowId { get; set; }
+    public Sow? Sow { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Where its billing is recorded: the SOW it came from, else the project itself (an uploaded SOW).</summary>
+    public BillingTarget BillingTarget => SowId is { } s ? BillingTarget.OfSow(s) : BillingTarget.OfDevProject(Id);
+
     public List<DevCostLine> CostLines { get; set; } = [];
+    /// <summary>What has been billed against its SOW; see <see cref="SowBillingRules.Spend(DevProject, IEnumerable{DevCostCategory}, IEnumerable{SowBillingEntry}, int)"/>.</summary>
+    public List<SowBillingEntry> Billing { get; set; } = [];
 
     public decimal TotalCost => CostLines.Sum(l => l.Amount);
     public decimal TotalHours => CostLines.Sum(l => l.Hours ?? 0);
@@ -163,9 +174,14 @@ public class DevProjectDraft
     public int? RoadmapItemId { get; set; }
     public DateOnly? TargetDate { get; set; }
     public DateOnly? CompletedOn { get; set; }
+    /// <summary>The SOW it was created from; set only when it's created (see <see cref="SowConversion.ToDevProject"/>).</summary>
+    public int? SowId { get; set; }
+    /// <summary>The SOW's number and name, to show in the editor.</summary>
+    public string? SowLabel { get; set; }
     public List<DevCostLineDraft> Lines { get; set; } = [];
 
     public bool IsNew => Id == 0;
+    public BillingTarget BillingTarget => SowId is { } s ? BillingTarget.OfSow(s) : BillingTarget.OfDevProject(Id);
     public decimal Total => Lines.Sum(l => l.Total);
     public decimal Hours => Lines.Sum(l => l.Hours ?? 0);
 
@@ -175,7 +191,8 @@ public class DevProjectDraft
     {
         Id = p.Id, ProductId = p.ProductId, Name = p.Name, Status = p.Status, Description = p.Description, Reference = p.Reference,
         CustomerId = p.CustomerId, ApplicationId = p.ApplicationId, VendorId = p.VendorId, RoadmapItemId = p.RoadmapItemId,
-        TargetDate = p.TargetDate, CompletedOn = p.CompletedOn,
+        TargetDate = p.TargetDate, CompletedOn = p.CompletedOn, SowId = p.SowId,
+        SowLabel = p.Sow is { } sow ? SowConversion.Label(sow) : null,
         Lines = p.CostLines.OrderBy(l => l.SortOrder).ThenBy(l => l.Id).Select(DevCostLineDraft.From).ToList(),
     };
 
@@ -207,5 +224,6 @@ public class DevProjectDraft
         p.RoadmapItemId = RoadmapItemId is > 0 ? RoadmapItemId : null;
         p.TargetDate = TargetDate;
         p.CompletedOn = Status == DevStatus.Complete ? CompletedOn ?? today : null;
+        if (p.Id == 0) p.SowId = SowId is > 0 ? SowId : null;
     }
 }

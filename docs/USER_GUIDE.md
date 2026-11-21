@@ -8,7 +8,7 @@ Alongside both are a **to-do list** with deadlines and reminders, and **statemen
 
 This guide is for two audiences:
 
-- **People using the app.** Sections 1–9 explain the roadmap screens and how to get common jobs done. Section 5 also covers the to-do list. Section 10 covers the application portfolio, including **Capabilities** (comparing applications feature by feature, the customer matrix and cost of adoption) and **statements of work**. Section 13 introduces the three scoring models for anyone who hasn't used them before.
+- **People using the app.** Sections 1–9 explain the roadmap screens and how to get common jobs done. Section 5 also covers the to-do list. Section 10 covers the application portfolio, including **Capabilities** (comparing applications feature by feature, fit checks that pick the best application for a site, the customer matrix and cost of adoption) and **statements of work**. Section 13 introduces the three scoring models for anyone who hasn't used them before.
 - **AI assistants and developers.** Section 11 gives exact rules, the data model, and where each behavior lives in the code. The rules there are written so they can be relied on when answering questions or changing the app.
 
 ---
@@ -73,7 +73,7 @@ On a brand-new database, Roadmapper creates a demo product, **Sample: Customer P
 - Opening a product shows its tabs: **Dashboard · Tree · Timeline · Now / Next / Later · Kanban · Priorities · Scoring · Development · Snapshots · Import / Export · Settings**.
 - Clicking any item title, bar or card anywhere in the app opens the [item editor](#4-editing-an-item).
 - **Portfolio** at the top of every page opens the [application portfolio](#10-application-portfolio).
-- **Capabilities** at the top of every page [compares applications](#capabilities-comparing-applications) feature by feature, with the customer matrix and cost of adoption.
+- **Capabilities** at the top of every page [compares applications](#capabilities-comparing-applications) feature by feature, with fit checks (which application suits a site), the customer matrix and cost of adoption.
 - **SOWs** at the top of every page opens the [statements of work](#statements-of-work-sows).
 - **To-do** at the top of every page opens your [to-do list](#to-do-list-and-reminders); the number beside it counts reminders due.
 
@@ -347,14 +347,14 @@ The **Development** tab tracks each piece of development work for the product, s
 
 **Cost breakdown:** one line per piece of the cost. The **+ DEV**, **+ QA**, **+ EDI**, **+ PM** buttons add a line of that category, with its default rate filled in. Each line is either **hours × rate** or, with the hours left blank, a fixed **amount** (a flat fee, a license). The totals show at the bottom. Lines with nothing in them are ignored.
 
-**SOW & documents:** to write the SOW itself, use [SOWs](#statements-of-work-sows) and upload its PDF here. Once a project is saved (a new one stays open after its first save), upload its SOW or link one that's already in SharePoint. Uploads go to the product's **SOW** folder (set in the product's Settings › Document folders, or the shared one), like any other [document](#documents-sharepoint). The documents list on the Documents tab shows the project in **Attached to**, and links back to it. Deleting a project keeps its documents; they stay with the product, unattached.
+**SOW & documents:** to write the SOW itself, use [SOWs](#statements-of-work-sows) and upload its PDF here. A project with a SOW document is listed under [SOWs](#statements-of-work-sows) as an **uploaded SOW**, and billing against it is recorded on its SOW page (**Record billing on the SOW page** in the editor), with the cost breakdown as its budget. Once a project is saved (a new one stays open after its first save), upload its SOW or link one that's already in SharePoint. Uploads go to the product's **SOW** folder (set in the product's Settings › Document folders, or the shared one), like any other [document](#documents-sharepoint). The documents list on the Documents tab shows the project in **Attached to**, and links back to it. Deleting a project keeps its documents; they stay with the product, unattached.
 
 **The tab** shows:
 
 - **Tiles:** open projects; **Proposed** (requested and quoted); **Committed** (approved, in development and test); **Deployed / complete**.
 - **List:** each open project with its status, customer, application, target date (red when overdue), cost per category, hours, total and SOW links, with totals at the bottom. **Show completed, on hold & cancelled** adds the rest. Click a row to open it.
 - **Board:** a column per status with each column's total. Drag a card to another column to change its status.
-- **Cost categories:** add, rename, reorder or delete categories (DEV, QA, EDI and PM to start) and set each one's **default rate**. Categories are shared by every product; one that's used by a cost line can't be deleted.
+- **Cost categories:** add, rename, reorder or delete categories (DEV, QA, EDI and PM to start) and set each one's **default rate**. Categories are shared by every product; one that's used by a cost line or a billing entry can't be deleted.
 - **Export to Excel:** a **Projects** sheet (one row per project, a column per cost category, totals) and a **Cost lines** sheet.
 
 Each project has its own change history (status, fields and cost lines) at the bottom of its editor.
@@ -628,12 +628,31 @@ The first page of the portfolio, for a one-page status update.
 | Own roadmap | The product whose roadmap is this application's. One application per roadmap. |
 | Business and technical owner | People from Contacts. |
 | Annual cost | This application's share per year (one contract can cover several applications). Accepts cents. |
+| Max users | How many users the license allows; blank means no limit. [User audits](#user-licenses) are compared with it. |
 | Business fit, technical fit | 1–5 each. Together they place the application in a **TIME** quadrant: **Invest** (both 3+), **Migrate** (business 3+, technical below 3), **Tolerate** (technical 3+, business below 3), **Eliminate** (both below 3). |
 | Go-live, retire date, description, notes | Free. |
 
-An application's page also shows its **health**, support contacts (with roles such as L1 support or key user), its **integrations**, a **dependencies** list and map, the **business processes** that use it, the **roadmap items** linked to it (from any roadmap, with the kind of impact: Enhances, Implements, Replaces, Retires, Integrates, Upgrades), its **benefits**, its **decisions**, the **customers** and sites using it (see [Customer matrix](#customer-matrix-who-uses-what)), its **features and cost** in each comparison, its **to-dos** and its history. **Impact analysis** opens the [impact report](#impact-analysis) for it.
+An application's page also shows its **health**, support contacts (with roles such as L1 support or key user), its **integrations**, a **dependencies** list and map, the **business processes** that use it, the **roadmap items** linked to it (from any roadmap, with the kind of impact: Enhances, Implements, Replaces, Retires, Integrates, Upgrades), its **benefits**, its **decisions**, the **customers** and sites using it (see [Customer matrix](#customer-matrix-who-uses-what)), its **features and cost** in each comparison, its **user licenses** (the limit and its user audits, see [User licenses](#user-licenses)), its **to-dos** and its history. **Impact analysis** opens the [impact report](#impact-analysis) for it.
 
 You can't delete an application that integrations still use; set it to Retired instead, or delete the integrations first.
+
+#### User licenses
+
+**User licenses** (a Portfolio tab) compares how many users each application's license allows with how many were counted in the latest user audit.
+
+**Recording an audit:** click **Enter audit counts**. Pick the audit date (today to start) and, optionally, a note for every count (e.g. *Q4 true-up*). Each application not retired has a row: set or change **Allowed**, and type the **New count** for each application you audited; leave the others blank. **Save** records the counts and any changed limits. Leaving the page with unsaved counts asks first. You can also record one count, and set the limit, in the **User licenses** card on an application's page, which lists its audits with the limit at the time, the share used and the change since the audit before. **Delete** on an audit removes it.
+
+Each count is stored with the limit that applied when it was recorded, so raising the limit later doesn't change how old audits read. The list compares the latest count with the application's current limit (or, if the limit has since been cleared, with the limit recorded on that audit).
+
+| Status | When |
+|---|---|
+| **Over the limit** (red) | More users than allowed. |
+| **At the limit** / **Nearly full** (amber) | Exactly at the limit / at 90% of it or more. |
+| **Within the limit** (blue) | 50% to 90%. |
+| **Under-used** (grey) | Below 50%: licenses you may be paying for and not using. |
+| **Not audited** | A limit, but no count yet. |
+
+The tiles count applications over the limit (and by how many users), at or near it, the unused licenses across applications within their limit, and applications not audited yet. The list shows applications with a limit or an audit, worst first; tick **Show every application** to see the rest, including retired ones. Limits and audits are in the [portfolio backup](#portfolio-settings-backup-and-export).
 
 #### Application health
 
@@ -811,7 +830,7 @@ Uploads appear in SharePoint once OneDrive has synced them (usually seconds). If
 
 ### Capabilities: comparing applications
 
-**Capabilities** (at the top of every page) compares applications feature by feature, one **application category** at a time: for example every YMS you run or are considering, rated on dock scheduling, yard visibility, gate security and so on. The first page shows each category with how many features and applications it has and how much is rated; open a category to work on it. It has five tabs: Comparison matrix, Heat map, Customers, Cost and Features & applications.
+**Capabilities** (at the top of every page) compares applications feature by feature, one **application category** at a time: for example every YMS you run or are considering, rated on dock scheduling, yard visibility, gate security and so on. The first page shows each category with how many features and applications it has and how much is rated; open a category to work on it. It has six tabs: Comparison matrix, Fit check, Heat map, Customers, Cost and Features & applications.
 
 **Features & applications** (set up first):
 
@@ -837,6 +856,14 @@ Each cell has **two ratings**, set together by clicking it on the comparison mat
 
 **Export to Excel** writes a workbook with a **Comparison** sheet (Yes/Partial/No, coverage, gaps and overlaps) and a **Heat map** sheet (colored strengths), with notes as cell comments. Once anything is priced it adds a **Cost** sheet: every price costed for the selected site profile, and each application's monthly, one-time and first-year totals. A **Customers** sheet shows the customer matrix, with notes as cell comments.
 
+**Link to OneDrive…** (next to Export to Excel) keeps an Excel copy up to date in a folder, so others always have the latest without asking for an export. Choose what to write: **Customer matrix only** (just the Customers sheet; best for sharing, as it has no ratings or prices) or **Whole comparison** (the same workbook as Export to Excel). Then pick one of **Your OneDrive folders** (the dialog lists your OneDrive and any SharePoint libraries you've synced) or paste a folder or file path. A folder gets a file called e.g. `YMS customer matrix.xlsx`. Click **Link and write it**.
+
+- **When it's updated:** within about 15 seconds of any change, while Roadmapper is running. The file is rewritten only when what it holds has changed, so OneDrive doesn't upload it (or add a version) for nothing. **Update now** writes it straight away.
+- **Sharing:** OneDrive uploads the file like any other in the folder. In a synced SharePoint library (e.g. a team's folder), everyone with access to the library sees it. In your own OneDrive, share the file once from OneDrive; the link keeps showing the latest copy.
+- **The button** shows **☁ Linked file** once linked (hover for the path and the last update), or **⚠ Linked file** if the last update failed. Open it to see why, **Show in folder**, or **Remove link** (the file stays; it just stops being updated).
+- **Don't edit the file itself.** Roadmapper overwrites it, so make changes in Roadmapper. If the file is open in Excel on this PC, it can't be replaced; it's updated once Excel closes it.
+- The link belongs to this PC (it's a path on this PC), so it isn't in backups.
+
 Each application's page has a **Features & cost** section listing its ratings and its prices in every comparison it's part of, with links to the matrix, heat map and cost.
 
 #### Customer matrix: who uses what
@@ -848,8 +875,11 @@ The **Customers** tab shows which customers and sites have each application, nex
 - **Cells:** the status at that site. **Pipeline** (an opportunity, not agreed), **Evaluating** (demo or trial), **Implementing** (agreed, being set up), **Live**, **Retired**. A dot means there's a note; hover for it and the date.
 - **Live at** (the bottom row): each application's live sites and customers, plus how many are in progress. **No site confirmed** means no live site is recorded. It doesn't mean the application isn't deployed anywhere.
 - **All / Live / In progress** filters the cells; **Find a customer or site** narrows the rows.
+- **Inactive customers** (status Inactive in Trading partners) are left out: off the matrix, the **Live at** counts, an application's **Customers** card, the Excel export and any linked OneDrive file. A note under the matrix names them. Their entries aren't deleted: they still show on the customer's own page and in backups, and they come back if the customer is made active again. A list pasted into **Add customers from a list** skips inactive customers and says so.
 
 **Assigning:** click **+ Assign application** (or an empty cell, which fills in the customer, site and application). Pick the application and the customer, or choose **+ New customer…** and type a name to add them to Trading partners. Then type the sites, separated by commas: `AZ, CO, FL` adds one entry per site. Leave sites blank for the whole customer. Set the status, an optional **Since** date and a note (e.g. where the information came from). Click a filled cell to change or **Remove** it; when editing, an entry has one site.
+
+**Adding customers from a list:** click **+ Add customers from a list** (on the Customers tab, or in the Customers card on an application's page), or choose **+ Several customers (paste a list)…** as the customer. Pick the application, then paste the names separated by commas, semicolons or one per line, e.g. `Oatly, Hisense, Acme, Inc.`. A company suffix after a comma (Inc., LLC, Ltd., Corp. and the like) stays with its name, and repeats are dropped. As you type, the dialog shows each name and whether it's **new** or already in Trading partners (matched ignoring case). Click **Assign to N**: new names are added to Trading partners as customers, and every customer gets the application with the status, date and note you set. Sites are usually left blank (the whole customer); any you type are added for every customer. Customers that already have the application at that site are left as they were and listed in the summary, so pasting the same list again is safe.
 
 Entries are kept per comparison, like prices. So Bob Evans can be **Evaluating** Blue Yonder Cloud's built-in yard features in the YMS comparison, while Blue Yonder Cloud is its live WMS in the WMS comparison. A customer can have an application only once per site in a comparison.
 
@@ -878,13 +908,57 @@ If a price is per something the site profile doesn't size (e.g. per dock door, w
 
 The **comparison matrix** shows **Monthly**, **One-time** and **First year** rows under Coverage once anything is priced, with the cheapest highlighted and a **Cost for** picker to switch site profile.
 
+#### Fit check: which application for this site?
+
+A **fit check** answers *"which of these applications should this site use?"* from the ratings you've already made on the comparison matrix. You say how much the site needs each feature; Roadmapper scores every application and points to one, with the reasons.
+
+**The standard:** on the **Fit check** tab, pick the comparison's **Standard** (e.g. OpenDock for YMS) and how many points better (out of 100) another application must fit before the answer moves off it (10 by default), then **Save**. The standard is marked **★ Standard** on the comparison matrix. Without a standard, the best fit simply wins.
+
+**Making a fit check:** click **+ New fit check**. Give it a name (picking a **Customer** fills it in), and optionally a site profile for the cost column. Then mark each feature:
+
+| Importance | Meaning | Weight |
+|---|---|---|
+| Must have | The site can't do without it. An application that doesn't fully have it (Yes) is ruled out. | 3 |
+| Important | Counts a lot. | 3 |
+| Nice to have | Counts a little. | 1 |
+| Not needed | Ignored (the default). | 0 |
+
+Each application earns its rating on each needed feature (Yes 1, Partial ½, No or not rated 0) times the weight. Its **fit score** is that total out of the most possible, from 0 to 100. **Copy needs from…** starts from another fit check's needs; **Clear all** starts again.
+
+**How the answer is decided** (the card on the right updates with every click):
+
+1. An application must have **every must-have** fully to qualify. Partial, No and not rated all rule it out, and the ranking says which must-have it misses.
+2. If the **standard** qualifies, it's the answer unless another qualifying application scores at least the margin more: **Use OpenDock, the standard**.
+3. Otherwise the best-scoring qualifying application: **Use Kaleris instead of OpenDock**, with the must-haves the standard misses, or the features where the winner is better.
+4. Applications within 3 points of each other count as tied; the cheaper one (for the selected site profile) wins. Exact ties then go to stronger ratings, then to an application already in use (Active) over one being evaluated. The answer names the others that fit as well.
+5. If nothing has every must-have: **No application meets every must-have**, with the closest and what it lacks. Relax a must-have to Important, or check the ratings.
+
+A yellow note lists applications that aren't rated on some of the needed features: those count as missing, so rate them on the matrix for a fair answer.
+
+**Going another way:** **Choose a different application…** records the application actually chosen and why (a reason is required). It shows as **chosen** in the ranking and in the list.
+
+**Save** keeps the fit check with the answer it gives. The **Fit check** tab lists them with today's answer, flagging **Answer changed since it was saved** when ratings, features or the standard have changed since. **Copy** starts a new one with the same needs (for a similar site); **Delete** removes one.
+
+**Record as decision** adds the outcome to the [decision log](#decision-log): what to use and why, the needs as context, the other applications as alternatives with why they weren't chosen, linked to the application and the customer. **Print** prints the answer, the ranking and the needed features on one page.
+
+Fit checks are in portfolio backups (.rpf), along with each comparison's standard.
+
 ### Statements of work (SOWs)
 
-**SOWs** in the top bar is where you write a statement of work, price it, and print it as a Kenco-branded PDF for signature. It replaces the *SOW Estimation Form* spreadsheet: the same summary, description and cost categories, without the workbook tabs.
+**SOWs** in the top bar holds every statement of work, and is where billing against any SOW is recorded. A SOW is one of two kinds:
 
-**The SOW list** shows every SOW with its number, customer, site, status, one-time and annual totals, and expiration date. **Open** (drafts and SOWs awaiting signature), **Signed** and **All** filter it; the search box finds a SOW by number, project, customer or site. The tiles count drafts, SOWs awaiting signature and expired ones, and total the SOWs signed this year. **PDF** on a row opens that SOW's PDF.
+- **Written here:** you write the SOW, price it from the rate card, and print it as a Kenco-branded PDF for signature. This replaces the *SOW Estimation Form* spreadsheet: the same summary, description and cost categories, without the workbook tabs.
+- **Uploaded:** a SOW written elsewhere (a vendor's or a customer's) and uploaded to a [development project](#development-pipeline). The project's cost breakdown is its budget. Any development project with a SOW document, or with billing, is listed.
 
-**Writing a SOW:** click **+ New SOW**. A new SOW is prepared today, expires 90 days later (set in Rates & settings), and starts with the standard scope, assumptions and schedule text. Fill in:
+Both kinds have a SOW page with the same **Billing** card (see below).
+
+**The SOW list** shows every SOW with its number, customer, site, status, one-time and annual totals, and expiration date. An uploaded SOW is marked **Uploaded**: its number is the project's reference, it shows the product instead of a site and the project's pipeline status, and **One-time** is its cost breakdown's total. **Open** (drafts, SOWs awaiting signature, and uploaded SOWs whose project is requested or quoted), **Signed** (signed SOWs, and uploaded SOWs whose project is approved or further along) and **All** filter it, and **Both / Written here / Uploaded** picks the kind. The search box finds a SOW by number, project, customer, site or product. The tiles count drafts, SOWs awaiting signature, expired ones and SOWs **over budget**, total what's been **billed**, and total the SOWs signed this year. **Spent** shows a bar for each SOW with billing (see below). **PDF** on a row opens a written SOW's PDF; **Open** opens an uploaded SOW's document.
+
+**Uploading a SOW:** click **Upload a SOW…** and pick the product. Its development pipeline opens with a new project: enter the project, its cost breakdown (the SOW's costs), save it, and upload the SOW under **SOW & documents**. A project that already exists can have its SOW uploaded from its editor. Either way, the SOW then appears in the list.
+
+**Turning a signed SOW into a project:** once a SOW written here is **Approved (signed)** and saved, click **Create development project…** on its page and pick the product. The project editor opens over the SOW, filled in from it: the project name, customer, SOW number (as the reference), overview (as the description) and the one-time costs as the cost breakdown, approved. Each SOW cost category is matched to the closest cost category (Labor - EDI → EDI, Labor - Testing → QA, Labor - IT PM → PM…), so check the categories before you save. Annual costs aren't included: they're running costs, not the project's. A SOW becomes one project. The two stay linked: the SOW's page shows its project, and the SOW list shows **→ *product* project** under it. The project shows its SOW in the pipeline and in its editor. The SOW is still listed once, as written here, and billing is still recorded on the SOW's page. Deleting the SOW keeps the project.
+
+**Writing a SOW:** click **+ Write a SOW** (or + Write a SOW on a trading partner's page). A new SOW is prepared today, expires 90 days later (set in Rates & settings), and starts with the standard scope, assumptions and schedule text. Fill in:
 
 - **Summary:** project name, Kenco SOW number, status, customer, site, Kenco SOW manager, prepared date and expiration date. Pick the customer from [Trading partners](#trading-partners) to show the SOW on the partner's page; the name printed on the SOW (and on its signature block) is **Customer name on the SOW**, which follows the partner you pick but can be changed. The site box suggests the customer's sites from the [customer matrix](#customer-matrix-who-uses-what).
 - **Description:** Overview, Scope of services, Detailed description, Assumptions and Schedule. Write one item per line. A line starting with `-` (or `*`, `•`) prints as a bullet, and indenting it two spaces makes it a sub-bullet. Empty sections are left out of the PDF. **Insert standard text** fills empty scope, assumptions and schedule boxes with the standard text.
@@ -895,6 +969,17 @@ The **Cost summary** beside the form is the cost table as it prints, updating as
 
 Click **Create SOW** (then **Save**). **Unsaved changes** shows until you save, and leaving the page asks first. **PDF** opens the PDF of the saved SOW in a new tab, from where you can save or print it; it's greyed out while there are unsaved changes. **Duplicate** starts a new SOW from this one (same customer, text and costs; no number, prepared today). **Delete** removes the SOW.
 
+**Billing:** every SOW's page has a **Billing** card for tracking what the project has spent: a written SOW's once it's saved, and an uploaded SOW's page (click it in the list). The **budget** of a written SOW is its total as last saved: its one-time costs plus one year of its annual costs. The budget of an uploaded SOW is its project's cost breakdown, by cost category (DEV, QA, EDI, PM…).
+
+**An uploaded SOW's page** shows the project's status, reference, customer and product; **Open the SOW** (its most recent SOW document); **Edit project**, which opens it in the development pipeline; the **Budget** (the cost breakdown, by category); the Billing card; and **SOW & documents**, where you can upload or link the SOW. Changing the cost breakdown, in the project's editor, changes the budget.
+
+- **Adding an entry:** date, category, description, hours (for labor), amount, invoice or reference number, and a note. When you type hours for a labor category, the amount is filled in at the SOW's hourly rate for that category (its labor cost ÷ its hours; for an uploaded SOW, the category's hourly cost on the project, else its default rate) until you type an amount yourself. A negative amount is a credit. **Add** saves the entry at once; you don't need to save the SOW. **Edit** loads an entry into the form; **Delete** asks first.
+- **The figures:** budget, spent, remaining (or **over by**), and labor hours billed against the hours on the SOW, with a bar that is **blue** within budget, **amber** once billing reaches the warning share of the budget (80% to start; set in Rates & settings) and **red** over it, with a mark where the budget ends. A message says how far over budget the SOW is, or how much is left when it's nearly spent.
+- **By category:** budget, spent and remaining for each category on the SOW or billed, each with its own bar. A category can be over even when the SOW as a whole isn't; billing a category that isn't on the SOW counts as over in that category. Both are called out above the table.
+- **The entries** are listed newest first, with a **running total** that turns red from the entry that took the SOW over budget.
+
+The SOW list and a trading partner's **Statements of work** card (written and uploaded SOWs for that customer) show each SOW's spending as a bar with the percentage spent. A development project's editor shows its billing too, with a link to its SOW page, and the pipeline list links each project with a SOW to its billing.
+
 **Status:** Draft → **Sent to customer** → **Approved (signed)**, or **Declined** / **Cancelled**. A draft or sent SOW past its expiration date is marked **Expired**.
 
 **The PDF** (US Letter): the Kenco logo, "Statement of Work" and the SOW number on every page; the **SOW summary** table; the **SOW description**; the **Cost** table (every category, one-time and annual recurring, with the totals); the cost footnote; the **Authorization** paragraph and a signature block (Signature, Name, Title, Date) for each Kenco company and the customer; and the footer (SOW number, project, prepared date, page *n* of *m*).
@@ -902,11 +987,11 @@ Click **Create SOW** (then **Save**). **Unsaved changes** shows until you save, 
 **Rates & settings** (from the SOW list):
 
 - **Rate card:** the standard rates offered when adding cost lines, by category: name, one-time or annual, rate, unit (hour, each, trip…) and guidance, which becomes the line's note (e.g. *For a Blue Yonder software license, add 9.25% sales tax*). It starts with the rates from the estimation template (WMS development $215/h, EDI development $175/h, most other labor $150/h, WMS license $1,200 a year, AS2 license $2,500, travel $1,800 a trip…). Edit a rate in place and click **Save**; **+ Add** adds one to a category; untick **Active** to stop offering a rate without deleting it.
-- **SOW wording & defaults:** the default SOW manager, the days until a new SOW expires, the Kenco companies that sign (one per line; Kenco Management Services, LLC and Kenco Logistics Services, LLC to start), the cost footnote, the agreement paragraph, and the standard scope, assumptions and schedule.
+- **SOW wording & defaults:** the default SOW manager, the days until a new SOW expires, the **budget warning** (the share of a budget spent at which billing turns amber; 80% to start), the Kenco companies that sign (one per line; Kenco Management Services, LLC and Kenco Logistics Services, LLC to start), the cost footnote, the agreement paragraph, and the standard scope, assumptions and schedule.
 
-A trading partner's page has a **Statements of work** card listing its SOWs, with **+ New SOW** for that customer.
+A trading partner's page has a **Statements of work** card listing its SOWs, written here and uploaded to its development projects, with **+ Write a SOW** for that customer.
 
-SOWs, the rate card and the SOW settings are included in the [portfolio backup](#portfolio-settings-backup-and-export).
+SOWs (with their billing), billing on uploaded SOWs (with their development projects), the rate card and the SOW settings are included in the [portfolio backup](#portfolio-settings-backup-and-export).
 
 ### Portfolio settings, backup and export
 
@@ -1032,6 +1117,9 @@ All portfolio tables live in the same database; enums are stored as text; names 
 29. **To-dos** (`TodoRules`, `Todos.cs`, `PortfolioService.Todos.cs`): a title is required (at most 200 characters). A to-do is about at most one record (CHECK `CK_Todos_OneLink` over the roadmap item, application, decision, vendor and contact columns), or a product; one about a roadmap item also stores the item's `ProductId`, so product queries include it. Every link is SetNull, so deleting the record keeps the to-do. Reminder day = `RemindOn`, else `DueDate`; a reminder is due when the to-do is open and that day ≤ today. Snoozing sets `RemindOn` = today + n days. Overdue = open and due before today. Dashboards (`TodoRules.ForDashboard`): open to-dos, reminders due first, then the rest, each in list order; at most 8 shown. Buckets: Overdue, Today, ThisWeek (due within 7 days), Later, NoDate, Done. Order: open first; then due date (none last), priority (High first), title; done ones most recently completed first. Marking done sets `CompletedOn` to today (kept if already done); reopening clears it. To-dos have no change history.
 30. **Customer matrix** (`DeploymentRules`, `CustomerMatrix`, `Deployments.cs`, `PortfolioService.Deployments.cs`): a deployment needs an application in the category's comparison (its own category or added to it) and a customer (a trading partner; a new name adds one of type Customer, or uses the existing partner of that name, ignoring case). A new entry's sites are split on commas, semicolons and new lines, trimmed, repeats dropped (ignoring case); none = the whole customer (`Site` null). One entry per comparison, application, customer and site (case-insensitive); saving a repeat is refused with the sites named. Matrix rows: customers by name, then the whole-customer row, then sites by name; only rows with an entry for a shown application. Reach per application: live sites, live customers (distinct) and in progress (Pipeline + Evaluating + Implementing), counted over every status even when the cells are filtered.
 31. **Statements of work** (`SowRules`, `Sows.cs`, `PortfolioService.Sows.cs`, `Data/Sow/SowPdf.cs`): a SOW needs a project name and a customer name; an expiration date can't be before the prepared date; a cost line needs a description and a non-negative quantity and rate. Saving replaces all of a SOW's lines with the draft's, in order. Totals (`SowRules.Totals`): every category in print order, one-time and annual summed separately; line amount = round(quantity × rate, 2, away from zero). Expired = Draft or Sent with `ExpiresOn` before today. A new SOW: prepared today, expires after `ExpirationDays` (none when 0), with the default manager and standard text; a duplicate also resets the number and status. Description text (`SowRules.TextLines`): blank lines dropped; a leading `-`, `*`, `•`, `–`, `·` or U+F0B7 makes a bullet; every two leading spaces (a tab counts as two) indent one level, up to 3. Lines are added from the rate card after the last line of the same or an earlier category. Rates are copied onto lines. Deleting a trading partner keeps its SOWs (`CustomerId` set to null; the name stays).
+32. **Fit checks** (`FitCheckEngine.Evaluate`, `FitCheck.cs`, `PortfolioService.FitChecks.cs`): weights Must have and Important 3, Nice to have 1, Not needed 0; points Yes 1, Partial ½, No and not rated 0. Fit score = 100 × Σ(weight × points) ÷ Σ weights over the needed features. An application qualifies only with Yes on every must-have. The standard (`ComparisonSettings`, one per category, margin 0–50, default 10) wins when it qualifies unless another qualifying application scores at least the margin more; otherwise the top qualifying application wins. Among candidates within 3 points of the top, the cheapest fully costed one wins (only if all of them are fully costed). Ranking: qualifying first, then score, strength-weighted points, fewer misses, monthly cost, the standard, Active before Evaluating, name. A saved check keeps the answer it gave (`RecommendedApplicationId`, `Verdict`) to flag later changes; a chosen application other than the answer needs a reason. Needs are deleted with their feature; customer, site profile and chosen application are cleared when those are deleted.
+33. **SOW billing** (`SowBillingRules`, `SowBilling.cs`, `PortfolioService.Billing.cs`): an entry needs a description and an amount (negative = credit; hours can't be negative); amounts are rounded to the cent. Budget per category = Σ line amounts (one-time and annual alike) of the saved SOW; budget hours = quantities of labor lines counted in hours. State: no budget and nothing spent → NoBudget; spent > budget (or anything spent with no budget) → Over; spent ≥ warning % of budget → Near; else Ok. The warning (`SowSettings.BudgetWarnPercent`, 1–100, default 80) applies to the total, each category and the hours. Rows: categories with a budget or a bill, in print order. Suggested amount = hours × round(category labor amount ÷ category hours, 2). Saving a SOW keeps its billing; deleting it deletes its billing. An entry belongs to a written SOW (category = `SowCostCategory`) or to a development project (category = a `DevCostCategory`), never both. A project's budget per category = Σ its cost lines' amounts; budget hours = Σ their hours; suggested rate = Σ amounts of lines with hours ÷ Σ those hours, else the category's default rate. Every cost category is offered; rows follow the categories' order. Saving a project keeps its billing; deleting it deletes its billing. A project created from a written SOW (`SowConversion`, `DevProject.SowId`, unique; only from an Approved SOW; set only when the project is created; cleared when the SOW is deleted) bills to that SOW. The SOW list (`GetSowRegisterAsync`) holds every written SOW and every development project with billing, or with a SOW document and no written SOW; an uploaded SOW counts as open while its project is requested or quoted, and as signed once approved (unless cancelled).
+34. **User licenses** (`LicenseRules`, `UserLicenses.cs`): `Application.MaxUsers` 0–10,000,000 or none. An audit stores the count and the application's `MaxUsers` at the time. Usage = the latest audit (by date, then id) against the current limit, else the audit's own; change = latest − the audit before. State: no limit → NoLimit; no audit → NotAudited; count > limit → Over; = limit → AtLimit; ≥ 90% → Near; < 50% → Underused; else Ok. Audits are deleted with their application.
 
 ### HTTP endpoints (file downloads)
 

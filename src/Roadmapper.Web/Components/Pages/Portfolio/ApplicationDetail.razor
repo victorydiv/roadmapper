@@ -1,4 +1,4 @@
-@page "/portfolio/applications/{Id:int}"
+﻿@page "/portfolio/applications/{Id:int}"
 @inject PortfolioService Svc
 @inject NavigationManager Nav
 
@@ -123,6 +123,8 @@ else
             </div>
         </div>
     </div>
+
+    <UserLicenseCard App="app" />
 
     <div class="card stack" style="margin-top:1rem">
         <div class="row">
