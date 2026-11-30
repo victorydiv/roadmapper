@@ -43,6 +43,7 @@ public sealed class PortfolioFile
     public List<PfDevCostCategory> DevCostCategories { get; set; } = [];
     public List<PfDevProject> DevProjects { get; set; } = [];
     public List<PfTodo> Todos { get; set; } = [];
+    public List<PfFreeze> Freezes { get; set; } = [];
     public PfSowSettings? SowSettings { get; set; }
     public List<PfSowRate> SowRates { get; set; } = [];
     public List<PfSow> Sows { get; set; } = [];
@@ -89,14 +90,15 @@ public sealed class PortfolioFile
         Contacts ??= []; Vendors ??= []; Partners ??= []; Applications ??= []; Integrations ??= []; Processes ??= [];
         Benefits ??= []; Decisions ??= []; Documents ??= []; Features ??= []; ComparisonMembers ??= []; PricingLines ??= []; SiteProfiles ??= []; History ??= [];
         DevCostCategories ??= []; DevProjects ??= []; Todos ??= []; Deployments ??= []; SowRates ??= []; Sows ??= [];
-        ComparisonSettings ??= []; FitChecks ??= [];
+        ComparisonSettings ??= []; FitChecks ??= []; Freezes ??= [];
+        foreach (var f in Freezes) f.ApplicationIds ??= [];
         foreach (var f in FitChecks) f.Needs ??= [];
         foreach (var s in Sows) { s.Lines ??= []; s.Billing ??= []; }
         foreach (var p in DevProjects) { p.Costs ??= []; p.Billing ??= []; }
         foreach (var f in Features) f.Ratings ??= [];
         if (Settings is not null) Settings.DocumentFolders ??= [];
         foreach (var v in Vendors) { v.Contracts ??= []; v.Escalation ??= []; }
-        foreach (var a in Applications) { a.Support ??= []; a.Initiatives ??= []; a.UserAudits ??= []; }
+        foreach (var a in Applications) { a.Support ??= []; a.Initiatives ??= []; a.UserAudits ??= []; a.Maintenance ??= []; }
         foreach (var i in Integrations) i.Risks ??= [];
         foreach (var p in Processes) { p.Applications ??= []; p.IntegrationIds ??= []; p.PainPoints ??= []; p.Kpis ??= []; }
         foreach (var b in Benefits) b.Measurements ??= [];
@@ -198,6 +200,8 @@ public sealed class PortfolioFile
             foreach (var i in p.IntegrationIds) Ref(i, flows, "integration", where);
             foreach (var pp in p.PainPoints) Ref(pp.ApplicationId, apps, "application", where);
         }
+        foreach (var f in Freezes)
+            foreach (var a in f.ApplicationIds) Ref(a, apps, "application", $"Freeze period “{f.Name}”");
         foreach (var b in Benefits)
         {
             Ref(b.ApplicationId, apps, "application", $"Benefit “{b.Description}”");
@@ -378,7 +382,23 @@ public sealed class PfApplication
     public List<PfSupport> Support { get; set; } = [];
     public List<PfInitiativeLink> Initiatives { get; set; } = [];
     public List<PfUserAudit> UserAudits { get; set; } = [];
+    public List<PfMaintenance> Maintenance { get; set; } = [];
 }
+
+/// <summary>A change freeze (see <see cref="Portfolio.FreezePeriod"/>); a global one lists no applications.</summary>
+public sealed class PfFreeze
+{
+    public string Name { get; set; } = "";
+    public DateOnly StartsOn { get; set; }
+    public DateOnly EndsOn { get; set; }
+    public bool IsGlobal { get; set; }
+    public List<int> ApplicationIds { get; set; } = [];
+    public string? Notes { get; set; }
+}
+
+/// <summary>Planned maintenance on an application (see <see cref="Portfolio.MaintenanceEvent"/>).</summary>
+public sealed record PfMaintenance(string Description, DateTime StartsAt, int DurationMinutes, MaintenanceDowntime Downtime,
+    MaintenanceRepeat Repeat, int RepeatEvery, DateOnly? RepeatUntil, string? Notes);
 
 /// <summary>A user count taken for an application, with the users allowed at the time.</summary>
 public sealed record PfUserAudit(DateOnly AuditedOn, int UserCount, int? MaxUsers, string? Note);

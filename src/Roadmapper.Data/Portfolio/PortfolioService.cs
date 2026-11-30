@@ -21,6 +21,8 @@ public record RenewalRow(Contract Contract, string VendorName, IReadOnlyList<str
 public partial class PortfolioService(IDbContextFactory<RoadmapDbContext> dbFactory, TimeProvider? clock = null)
 {
     public DateOnly Today => DateOnly.FromDateTime((clock ?? TimeProvider.System).GetLocalNow().DateTime);
+    /// <summary>The local date and time, for comparing with times entered in local time (e.g. maintenance).</summary>
+    public DateTime Now => (clock ?? TimeProvider.System).GetLocalNow().DateTime;
 
     public async Task<PortfolioSettings> GetSettingsAsync()
     {

@@ -1,0 +1,348 @@
+@* An application's planned maintenance: every occurrence of its events (a repeating event lists each repeat), and the editor. *@
+@inject PortfolioService Svc
+
+<div class="card stack" id="maintenance">
+    <div class="row" style="flex-wrap:wrap">
+        <h2 style="margin:0">Planned maintenance</h2>
+        <span class="muted small">Times are local, as entered.</span>
+        <span class="spacer"></span>
+        <div class="segmented" title="Which occurrences to show">
+            <button class="@(show == Show.Upcoming ? "on" : "")" @onclick="() => show = Show.Upcoming">Upcoming</button>
+            <button class="@(show == Show.Past ? "on" : "")" @onclick="() => show = Show.Past">Past</button>
+            <button class="@(show == Show.All ? "on" : "")" @onclick="() => show = Show.All">All</button>
+        </div>
+        <button class="btn primary" @onclick="New">+ Schedule maintenance</button>
+    </div>
+
+    @if (freezes.Count > 0)
+    {
+        <div class="freeze-note small">
+            <b>Freeze periods</b> for this application:
+            @foreach (var (f, i) in freezes.Select((f, i) => (f, i)))
+            {
+                @(i > 0 ? " · " : "")<span title="@f.Notes">@f.Name, @FreezeRules.Dates(f)@(f.IsGlobal ? " (global)" : "")
+                    @if (FreezeRules.State(f, today) == FreezeState.Active) { <span class="badge freeze-active">Active</span> }</span>
+            }
+            <a href="/portfolio/freezes" style="margin-left:.5rem">All freeze periods →</a>
+        </div>
+    }
+    @if (events is null)
+    {
+        <p class="muted">Loading…</p>
+    }
+    else if (events.Count == 0)
+    {
+        <div class="muted small">No maintenance planned. <b>Schedule maintenance</b> to add a one-off window or a repeating one (e.g. every 2 weeks).</div>
+    }
+    else
+    {
+        var rows = Rows();
+        @if (events.Any(e => e.Repeats && e.RepeatUntil is null) && show != Show.Past)
+        {
+            <div class="row small muted" style="flex-wrap:wrap">
+                <span>Maintenance that repeats with no end date is listed for the next</span>
+                <select @bind="horizonMonths" style="width:auto">
+                    <option value="3">3 months</option>
+                    <option value="6">6 months</option>
+                    <option value="12">12 months</option>
+                    <option value="24">2 years</option>
+                </select>
+            </div>
+        }
+        @if (rows.Count == 0)
+        {
+            <div class="muted small">@(show == Show.Past ? "No maintenance has happened yet." : "Nothing coming up.") <a href="" @onclick="() => show = Show.All" @onclick:preventDefault>Show all</a></div>
+        }
+        else
+        {
+            <table class="tree maint-list">
+                <thead><tr><th>Date</th><th>Time</th><th>Duration</th><th>Description</th><th>Downtime</th><th>Repeats</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var o in rows)
+                    {
+                        var e = o.Event;
+                        <tr class="clickable @(show == Show.All && o.IsPast(now) ? "past" : "")" title="Edit@(e.Repeats ? " the series (every occurrence)" : "")" @onclick="() => Edit(e)">
+                            <td class="nowrap"><b>@o.Start.ToString("ddd, MMM d, yyyy")</b></td>
+                            <td class="nowrap small">@o.Start.ToString("h:mm tt") – @(o.End.Date == o.Start.Date ? o.End.ToString("h:mm tt") : o.End.ToString("ddd h:mm tt"))</td>
+                            <td class="nowrap small">@MaintenanceRules.Duration(e.DurationMinutes)</td>
+                            <td style="white-space:normal">
+                                @e.Description
+                                @if (e.Notes is { } n) { <div class="muted small">@n</div> }
+                            </td>
+                            <td><span class="badge mdt-@e.Downtime">@MaintenanceRules.Label(e.Downtime)</span></td>
+                            <td class="small">
+                                @if (e.Repeats)
+                                {
+                                    <span>@MaintenanceRules.RepeatLabel(e)</span>
+                                    <div class="muted">#@o.Number@(o.Of is { } of ? $" of {of}" : "")</div>
+                                }
+                                else { <span class="muted">Once</span> }
+                            </td>
+                            <td class="nowrap">
+                                @if (o.IsUnderway(now)) { <span class="badge todo-remind">Underway</span> }
+                                else if (ReferenceEquals(o, next)) { <span class="badge cheapest">Next</span> }
+                                @if (FreezeRules.During(freezes, o) is { Count: > 0 } inFreeze)
+                                {
+                                    <span class="badge freeze-clash" title="Planned during @string.Join(", ", inFreeze.Select(f => $"{f.Name} ({FreezeRules.Dates(f)})"))">⚠ In freeze: @string.Join(", ", inFreeze.Select(f => f.Name))</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="muted small">@rows.Count occurrence@(rows.Count == 1 ? "" : "s") · @events.Count event@(events.Count == 1 ? "" : "s"). Click one to change it; a repeating event changes every occurrence.</div>
+        }
+    }
+</div>
+
+@if (editing is { } d)
+{
+    <div class="modal-backdrop">
+        <div class="modal">
+            <div class="modal-head">
+                <div>
+                    <h2 style="margin:0">@(d.IsNew ? "Schedule maintenance" : "Maintenance")</h2>
+                    <div class="muted small">@Name</div>
+                </div>
+                <span class="spacer"></span>
+                <button type="button" class="btn icon" title="Close" @onclick="() => editing = null">✕</button>
+            </div>
+            <div class="modal-body stack">
+                @if (error is not null)
+                {
+                    <div class="alert">@error</div>
+                }
+                <label class="field">Description
+                    <input @bind="d.Description" @bind:event="oninput" placeholder="e.g. Monthly patching, database upgrade to 19c" maxlength="@MaintenanceRules.MaxDescriptionLength" />
+                </label>
+                <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+                    <label class="field" style="width:220px">Starts
+                        <input type="datetime-local" value="@d.StartsAt?.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture)" @onchange="StartChanged" />
+                    </label>
+                    <label class="field" style="width:200px">Duration
+                        <span class="row nowrap" style="gap:.3rem">
+                            <input type="number" min="0" step="any" style="width:80px" @bind="d.Duration" @bind:after="Changed" />
+                            <select @bind="d.DurationUnit" @bind:after="Changed" style="width:auto">
+                                <option value="1">minutes</option>
+                                <option value="60">hours</option>
+                                <option value="1440">days</option>
+                            </select>
+                        </span>
+                    </label>
+                    <label class="field" style="width:190px">Downtime
+                        <select @bind="d.Downtime">
+                            @foreach (var dt in Enum.GetValues<MaintenanceDowntime>())
+                            {
+                                <option value="@dt">@MaintenanceRules.Label(dt)</option>
+                            }
+                        </select>
+                    </label>
+                </div>
+                <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+                    <label class="field" style="width:260px" title="Monthly by weekday follows the start's weekday: start on a second Tuesday to repeat on second Tuesdays">Repeats
+                        <select @bind="d.Repeat" @bind:after="Changed">
+                            <option value="@MaintenanceRepeat.None">Doesn't repeat</option>
+                            <option value="@MaintenanceRepeat.Days">Every … days</option>
+                            <option value="@MaintenanceRepeat.Weeks">Every … weeks</option>
+                            <option value="@MaintenanceRepeat.Months">Every … months, @(d.StartsAt is { } s0 ? $"on the {s0.Day}{DaySuffix(s0.Day)}" : "same date")</option>
+                            @if (d.StartsAt is not { } s || MaintenanceRules.WeekOf(s) < 5)
+                            {
+                                <option value="@MaintenanceRepeat.MonthWeekday">Every … months, @(d.StartsAt is { } s1 ? $"on the {MaintenanceRules.WeekdayLabel(s1, false)}" : "same weekday (e.g. 2nd Tuesday)")</option>
+                            }
+                            @if (d.StartsAt is not { } s2 || MaintenanceRules.InLastWeek(s2))
+                            {
+                                <option value="@MaintenanceRepeat.MonthLastWeekday">Every … months, @(d.StartsAt is { } s3 ? $"on the {MaintenanceRules.WeekdayLabel(s3, true)}" : "last weekday (e.g. last Friday)")</option>
+                            }
+                        </select>
+                    </label>
+                    @if (d.Repeat != MaintenanceRepeat.None)
+                    {
+                        <label class="field" style="width:90px">Every
+                            <input type="number" min="1" max="@MaintenanceRules.MaxRepeatEvery" @bind="d.RepeatEvery" @bind:after="Changed" />
+                        </label>
+                        <label class="field" style="width:180px" title="The last day it may start; leave blank to repeat indefinitely">Until (optional)
+                            <InputDate @bind-Value="d.RepeatUntil" @bind-Value:after="Changed" />
+                        </label>
+                    }
+                </div>
+                @if (Preview() is { Count: > 0 } preview)
+                {
+                    <div class="small muted">
+                        @(d.Repeat == MaintenanceRepeat.None ? "Ends" : "First occurrences"):
+                        @if (d.Repeat == MaintenanceRepeat.None)
+                        {
+                            <span>@preview[0].End.ToString("ddd, MMM d h:mm tt")</span>
+                        }
+                        else
+                        {
+                            <span>@string.Join(" · ", preview.Take(4).Select(o => o.Start.ToString("ddd MMM d")))@(previewCount is { } c ? $" … {c} in all" : " … with no end")</span>
+                        }
+                    </div>
+                }
+                @if (FreezeClashes() is { Count: > 0 } clashes)
+                {
+                    <div class="alert warn small">
+                        ⚠ @(clashes.Count == 1 ? "This falls" : $"{clashes.Count} occurrences fall") in a freeze period:
+                        @string.Join("; ", clashes.Take(4).Select(c => $"{c.Start:ddd MMM d} ({string.Join(", ", c.Freezes.Select(f => f.Name))})"))@(clashes.Count > 4 ? " …" : "").
+                        You can still save it.
+                    </div>
+                }
+                <label class="field">Notes
+                    <textarea rows="3" @bind="d.Notes" placeholder="optional: who's doing it, ticket or change number, what users should expect"></textarea>
+                </label>
+            </div>
+            <div class="modal-foot">
+                @if (!d.IsNew)
+                {
+                    @if (confirmDelete)
+                    {
+                        <button type="button" class="btn danger" @onclick="DeleteAsync">@(d.Repeat == MaintenanceRepeat.None ? "Delete it" : "Delete every occurrence")</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn danger" @onclick="() => confirmDelete = true">Delete</button>
+                    }
+                }
+                <span class="spacer"></span>
+                <button type="button" class="btn" @onclick="() => editing = null">Cancel</button>
+                <button type="button" class="btn primary" disabled="@saving" @onclick="SaveAsync">Save</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public int ApplicationId { get; set; }
+    [Parameter] public string Name { get; set; } = "";
+    /// <summary>Called after an event is saved or deleted.</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private enum Show { Upcoming, Past, All }
+
+    private List<MaintenanceEvent>? events;
+    private List<FreezePeriod> freezes = [];
+    private DateOnly today;
+    private Show show = Show.Upcoming;
+    private int horizonMonths = 12;
+    private DateTime now;
+    private MaintenanceOccurrence? next;
+    private MaintenanceDraft? editing;
+    private int? previewCount;
+    private string? error;
+    private bool saving, confirmDelete;
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        now = Svc.Now;
+        today = Svc.Today;
+        events = await Svc.GetMaintenanceAsync(ApplicationId);
+        freezes = FreezeRules.Current(await Svc.GetFreezePeriodsForAsync(ApplicationId), today);
+    }
+
+    /// <summary>
+    /// The occurrences to list. Upcoming: every one not finished yet (a series with no end, up to the horizon). Past:
+    /// those finished, most recent first. All: both.
+    /// </summary>
+    private List<MaintenanceOccurrence> Rows()
+    {
+        if (events is null) return [];
+        var horizon = now.AddMonths(horizonMonths);
+        var upcoming = events.SelectMany(e => MaintenanceRules.Occurrences(e, now, e.Repeats && e.RepeatUntil is null ? horizon : null))
+            .OrderBy(o => o.Start).ToList();
+        next = upcoming.FirstOrDefault(o => !o.IsUnderway(now));
+        var past = events.SelectMany(e => MaintenanceRules.Occurrences(e, null, now)).Where(o => o.IsPast(now))
+            .OrderByDescending(o => o.Start).ToList();
+        return show switch
+        {
+            Show.Upcoming => upcoming,
+            Show.Past => past,
+            _ => past.AsEnumerable().Reverse().Concat(upcoming).ToList(),
+        };
+    }
+
+    private void New()
+    {
+        error = null;
+        confirmDelete = false;
+        editing = MaintenanceDraft.New(ApplicationId, Svc.Today);
+        Changed();
+    }
+
+    private void Edit(MaintenanceEvent e)
+    {
+        error = null;
+        confirmDelete = false;
+        editing = MaintenanceDraft.From(e);
+        Changed();
+    }
+
+    /// <summary>The draft's first occurrences, to check the dates before saving.</summary>
+    private List<MaintenanceOccurrence> Preview()
+    {
+        if (editing is not { StartsAt: { } start } d || d.DurationMinutes <= 0) return [];
+        var probe = new MaintenanceEvent();
+        d.ApplyTo(probe);
+        if (d.Repeat != MaintenanceRepeat.None && d.RepeatEvery < 1) return [];
+        return MaintenanceRules.Occurrences(probe, null, d.Repeat == MaintenanceRepeat.None || d.RepeatUntil is not null ? null : start.AddYears(1)).Take(5).ToList();
+    }
+
+    /// <summary>
+    /// The draft's occurrences still to come that fall in one of this application's freezes (a series with no end:
+    /// over the next two years).
+    /// </summary>
+    private List<(DateTime Start, List<FreezePeriod> Freezes)> FreezeClashes()
+    {
+        if (freezes.Count == 0 || editing is not { StartsAt: not null } d || d.DurationMinutes <= 0) return [];
+        if (d.Repeat != MaintenanceRepeat.None && d.RepeatEvery < 1) return [];
+        var probe = new MaintenanceEvent();
+        d.ApplyTo(probe);
+        return MaintenanceRules.Occurrences(probe, now, probe.Repeats && probe.RepeatUntil is null ? now.AddYears(2) : null)
+            .Select(o => (o.Start, FreezeRules.During(freezes, o))).Where(c => c.Item2.Count > 0).ToList();
+    }
+
+    private static string DaySuffix(int day) => day is 11 or 12 or 13 ? "th" : (day % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+
+    /// <summary>The browser sends "2026-12-01T22:00", with or without seconds.</summary>
+    private void StartChanged(ChangeEventArgs e)
+    {
+        if (editing is null) return;
+        editing.StartsAt = DateTime.TryParse(e.Value?.ToString(), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var t) ? t : null;
+        Changed();
+    }
+
+    private void Changed()
+    {
+        if (editing is not { StartsAt: not null } d || d.Repeat == MaintenanceRepeat.None || d.RepeatEvery < 1) { previewCount = null; return; }
+        var probe = new MaintenanceEvent();
+        d.ApplyTo(probe);
+        previewCount = MaintenanceRules.Count(probe);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editing is null) return;
+        saving = true;
+        error = null;
+        try
+        {
+            await Svc.SaveMaintenanceAsync(editing);
+            editing = null;
+            await LoadAsync();
+            await OnChanged.InvokeAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (editing is null) return;
+        await Svc.DeleteMaintenanceAsync(editing.Id);
+        editing = null;
+        await LoadAsync();
+        await OnChanged.InvokeAsync();
+    }
+}

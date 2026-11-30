@@ -58,7 +58,7 @@ h1:focus { outline: none; }
 .btn.icon { padding: .15rem .4rem; border-color: transparent; background: transparent; color: var(--muted); }
 .btn.icon:hover { background: var(--surface-2); color: var(--text); }
 
-input[type=text], input[type=number], input[type=date], input:not([type]), select, textarea {
+input[type=text], input[type=number], input[type=date], input[type=datetime-local], input[type=time], input:not([type]), select, textarea {
     font: inherit; padding: .4rem .55rem; border: 1px solid var(--border); border-radius: 6px;
     background: var(--surface); color: var(--text); width: 100%;
 }
@@ -682,3 +682,20 @@ a.progress-cell { text-decoration: none; }
 .bill-meter .budget-meter { height: 12px; }
 .bill-form { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; padding: .6rem; background: #f6f8fb; border-radius: 6px; }
 .bill-form .field { margin: 0; }
+
+/* Application tabs (under the portfolio tabs) and planned maintenance */
+.tabs.sub-tabs { margin-top: -.5rem; }
+.tabs.sub-tabs a { font-size: .95rem; }
+.maint-list tr.clickable { cursor: pointer; }
+.maint-list tr.clickable:hover td { background: var(--surface-2); }
+.maint-list tr.past td { color: var(--muted); }
+.badge.mdt-Full { background: var(--danger-soft); color: var(--danger); border-color: #f0c3bf; }
+.badge.mdt-Partial { background: #fff7e6; color: #8a5a00; border-color: #f2d9a0; }
+.badge.mdt-None { background: #e6f4ea; color: #1e6b3a; border-color: #b7dfc4; }
+
+/* Freeze periods */
+.badge.freeze-global { background: #e8f0fe; color: #1a4fa0; border-color: #bcd0f5; }
+.badge.freeze-active { background: #e8f0fe; color: #1a4fa0; border-color: #bcd0f5; font-weight: 600; }
+.badge.freeze-clash { background: #fff7e6; color: #8a5a00; border-color: #f2d9a0; }
+.freeze-note { padding: .45rem .7rem; border-radius: 6px; background: #eef4fd; border: 1px solid #cfdcf3; }
+.freeze-apps { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: .4rem .6rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .2rem .8rem; }

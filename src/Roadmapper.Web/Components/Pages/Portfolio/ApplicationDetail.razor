@@ -31,282 +31,317 @@ else
         <div class="alert" style="margin-bottom:1rem">@error</div>
     }
 
-    <div class="settings">
-        <div class="card stack">
-            <h2>Overview</h2>
-            <dl class="facts">
-                <dt>Vendor</dt>
-                <dd>@if (app.Vendor is { } v) { <a href="/portfolio/vendors/@v.Id">@v.Name</a> } else { <span class="muted">None (in-house or external party)</span> }</dd>
-                <dt>Contract</dt>
-                <dd>@(app.Contract?.Name ?? "–")</dd>
-                <dt>Renewal</dt>
-                <dd>
-                    @if (app.RenewalDate is { } r)
-                    {
-                        @PortfolioUi.Date(r) <span class="muted small">(@PortfolioUi.Relative(r, today))</span>
-                        @if (app.Contract!.AutoRenews) { <span class="badge tag">auto-renews</span> }
-                    }
-                    else { <span class="muted">–</span> }
-                </dd>
-                <dt>Notice deadline</dt>
-                <dd class="@PortfolioUi.NoticeClass(app.Contract, today, warningDays)">
-                    @if (app.NoticeDeadline is { } d && app.Contract?.NoticePeriodDays > 0)
-                    {
-                        @PortfolioUi.Date(d) <span class="small">(@PortfolioUi.Relative(d, today))</span>
-                    }
-                    else { <span class="muted">–</span> }
-                </dd>
-                <dt>Annual cost</dt>
-                <dd>@PortfolioUi.Money(app.AnnualCost)</dd>
-                <dt>Business owner</dt>
-                <dd>@ContactText(app.BusinessOwner)</dd>
-                <dt>Technical owner</dt>
-                <dd>@ContactText(app.TechnicalOwner)</dd>
-                <dt>Go-live / retire</dt>
-                <dd>@PortfolioUi.Date(app.GoLiveDate) / @PortfolioUi.Date(app.RetireDate)</dd>
-                <dt>TIME</dt>
-                <dd>
-                    <TimeBadge Quadrant="app.TimeQuadrant" />
-                    <span class="muted small">business fit @PortfolioUi.Fit(app.BusinessFit), technical fit @PortfolioUi.Fit(app.TechnicalFit)</span>
-                </dd>
-                <dt>Health</dt>
-                <dd>
-                    @if (health is { } h)
-                    {
-                        <span class="inline-gap"><HealthBadge Health="h" ShowScore="true" /> <span class="muted small">@h.Summary</span></span>
-                    }
-                    else { <span class="muted">Not rated (retired)</span> }
-                </dd>
-                <dt>Own roadmap</dt>
-                <dd>@if (app.Product is { } p) { <a href="/products/@p.Id">@p.Name →</a> } else { <span class="muted">None</span> }</dd>
-            </dl>
-            @if (app.Notes is { } notes)
-            {
-                <div class="small notes">@notes</div>
-            }
-        </div>
+    <nav class="tabs sub-tabs">
+        <a class="@(IsMaintenance ? "" : "active")" href="/portfolio/applications/@app.Id">Overview</a>
+        <a class="@(IsMaintenance ? "active" : "")" href="/portfolio/applications/@app.Id?tab=maintenance" title="Planned maintenance windows, single and repeating">
+            Planned maintenance
+            @if (upcomingMaintenance > 0) { <span class="badge tag" title="Occurrences in the next 30 days">@upcomingMaintenance</span> }
+        </a>
+    </nav>
 
-        <div class="card stack">
-            <h2>Support contacts</h2>
-            @if (app.SupportContacts.Count == 0)
-            {
-                <div class="muted small">No support contacts yet.</div>
-            }
-            <ul class="dep-list">
-                @foreach (var s in app.SupportContacts.OrderBy(s => s.Role).ThenBy(s => s.Contact?.Name))
-                {
-                    <li>
-                        <span class="badge tag">@PortfolioText.Label(s.Role)</span>
-                        <span class="inline-gap">
-                            <b>@s.Contact?.Name</b>
-                            @if (s.Contact?.Email is { } email) { <a class="small" href="mailto:@email">@email</a> }
-                            @if (s.Contact?.Phone is { } phone) { <span class="muted small">@phone</span> }
-                            @if (s.Note is { } note) { <span class="muted small">· @note</span> }
-                        </span>
-                        <span class="spacer"></span>
-                        <button class="btn sm" @onclick="() => RunAsync(() => Svc.RemoveSupportContactAsync(app.Id, s.ContactId, s.Role))">Remove</button>
-                    </li>
-                }
-            </ul>
-            <div class="stack add-row">
-                <ContactSelect Contacts="contacts" Vendors="vendors" PreferVendorId="app.VendorId" @bind-Value="newContactId" />
-                <div class="row nowrap">
-                    <select @bind="newRole" style="width:auto">
-                        @foreach (var role in Enum.GetValues<SupportRole>())
+    @if (IsMaintenance)
+    {
+        <MaintenanceTab ApplicationId="app.Id" Name="@app.Name" OnChanged="LoadMaintenanceAsync" />
+    }
+    else
+    {
+        <div class="settings">
+            <div class="card stack">
+                <h2>Overview</h2>
+                <dl class="facts">
+                    <dt>Vendor</dt>
+                    <dd>@if (app.Vendor is { } v) { <a href="/portfolio/vendors/@v.Id">@v.Name</a> } else { <span class="muted">None (in-house or external party)</span> }</dd>
+                    <dt>Contract</dt>
+                    <dd>@(app.Contract?.Name ?? "–")</dd>
+                    <dt>Renewal</dt>
+                    <dd>
+                        @if (app.RenewalDate is { } r)
                         {
-                            <option value="@role">@PortfolioText.Label(role)</option>
+                            @PortfolioUi.Date(r) <span class="muted small">(@PortfolioUi.Relative(r, today))</span>
+                            @if (app.Contract!.AutoRenews) { <span class="badge tag">auto-renews</span> }
                         }
-                    </select>
-                    <input placeholder="Note (optional)" @bind="newNote" />
-                    <button class="btn" disabled="@(newContactId is null)" @onclick="AddSupportAsync">Add</button>
+                        else { <span class="muted">–</span> }
+                    </dd>
+                    <dt>Notice deadline</dt>
+                    <dd class="@PortfolioUi.NoticeClass(app.Contract, today, warningDays)">
+                        @if (app.NoticeDeadline is { } d && app.Contract?.NoticePeriodDays > 0)
+                        {
+                            @PortfolioUi.Date(d) <span class="small">(@PortfolioUi.Relative(d, today))</span>
+                        }
+                        else { <span class="muted">–</span> }
+                    </dd>
+                    <dt>Annual cost</dt>
+                    <dd>@PortfolioUi.Money(app.AnnualCost)</dd>
+                    <dt>Business owner</dt>
+                    <dd>@ContactText(app.BusinessOwner)</dd>
+                    <dt>Technical owner</dt>
+                    <dd>@ContactText(app.TechnicalOwner)</dd>
+                    <dt>Go-live / retire</dt>
+                    <dd>@PortfolioUi.Date(app.GoLiveDate) / @PortfolioUi.Date(app.RetireDate)</dd>
+                    <dt>TIME</dt>
+                    <dd>
+                        <TimeBadge Quadrant="app.TimeQuadrant" />
+                        <span class="muted small">business fit @PortfolioUi.Fit(app.BusinessFit), technical fit @PortfolioUi.Fit(app.TechnicalFit)</span>
+                    </dd>
+                    <dt>Health</dt>
+                    <dd>
+                        @if (health is { } h)
+                        {
+                            <span class="inline-gap"><HealthBadge Health="h" ShowScore="true" /> <span class="muted small">@h.Summary</span></span>
+                        }
+                        else { <span class="muted">Not rated (retired)</span> }
+                    </dd>
+                    @if (activeFreeze is { } af)
+                    {
+                        <dt>Change freeze</dt>
+                        <dd><a href="/portfolio/freezes"><span class="badge freeze-active">Frozen</span> @af.Name</a> <span class="muted small">until @af.EndsOn.ToString("ddd, MMM d")</span></dd>
+                    }
+                    else if (nextFreeze is { } nf)
+                    {
+                        <dt>Next freeze</dt>
+                        <dd><a href="/portfolio/freezes">@nf.Name</a> <span class="muted small">· @FreezeRules.Dates(nf)</span></dd>
+                    }
+                    <dt>Next maintenance</dt>
+                    <dd>
+                        @if (nextMaintenance is { } nm)
+                        {
+                            <a href="/portfolio/applications/@app.Id?tab=maintenance">@nm.Start.ToString("ddd, MMM d, h:mm tt")</a>
+                            <span class="muted small">· @MaintenanceRules.Duration(nm.Event.DurationMinutes) · @nm.Event.Description</span>
+                            <span class="badge mdt-@nm.Event.Downtime">@MaintenanceRules.Label(nm.Event.Downtime)</span>
+                        }
+                        else { <a class="muted" href="/portfolio/applications/@app.Id?tab=maintenance">None planned</a> }
+                    </dd>
+                    <dt>Own roadmap</dt>
+                    <dd>@if (app.Product is { } p) { <a href="/products/@p.Id">@p.Name →</a> } else { <span class="muted">None</span> }</dd>
+                </dl>
+                @if (app.Notes is { } notes)
+                {
+                    <div class="small notes">@notes</div>
+                }
+            </div>
+
+            <div class="card stack">
+                <h2>Support contacts</h2>
+                @if (app.SupportContacts.Count == 0)
+                {
+                    <div class="muted small">No support contacts yet.</div>
+                }
+                <ul class="dep-list">
+                    @foreach (var s in app.SupportContacts.OrderBy(s => s.Role).ThenBy(s => s.Contact?.Name))
+                    {
+                        <li>
+                            <span class="badge tag">@PortfolioText.Label(s.Role)</span>
+                            <span class="inline-gap">
+                                <b>@s.Contact?.Name</b>
+                                @if (s.Contact?.Email is { } email) { <a class="small" href="mailto:@email">@email</a> }
+                                @if (s.Contact?.Phone is { } phone) { <span class="muted small">@phone</span> }
+                                @if (s.Note is { } note) { <span class="muted small">· @note</span> }
+                            </span>
+                            <span class="spacer"></span>
+                            <button class="btn sm" @onclick="() => RunAsync(() => Svc.RemoveSupportContactAsync(app.Id, s.ContactId, s.Role))">Remove</button>
+                        </li>
+                    }
+                </ul>
+                <div class="stack add-row">
+                    <ContactSelect Contacts="contacts" Vendors="vendors" PreferVendorId="app.VendorId" @bind-Value="newContactId" />
+                    <div class="row nowrap">
+                        <select @bind="newRole" style="width:auto">
+                            @foreach (var role in Enum.GetValues<SupportRole>())
+                            {
+                                <option value="@role">@PortfolioText.Label(role)</option>
+                            }
+                        </select>
+                        <input placeholder="Note (optional)" @bind="newNote" />
+                        <button class="btn" disabled="@(newContactId is null)" @onclick="AddSupportAsync">Add</button>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
 
-    <UserLicenseCard App="app" />
+        <UserLicenseCard App="app" />
 
-    <div class="card stack" style="margin-top:1rem">
-        <div class="row">
-            <h2 style="margin:0">Integrations</h2>
-            <span class="muted small">Flows where @app.Name is the source, target or middle hop.</span>
-            <span class="spacer"></span>
-            <button class="btn" @onclick="NewIntegration">+ New integration</button>
-        </div>
-        @if (integrations.Count == 0)
-        {
-            <div class="muted small">No integrations yet.</div>
-        }
-        else
-        {
-            <IntegrationTable Items="integrations" Today="today" Current="NodeRef.App(app.Id)" />
-        }
-    </div>
-
-    <div class="card stack" style="margin-top:1rem">
-        <div class="row">
-            <h2 style="margin:0">Dependencies</h2>
-            <span class="muted small">Upstream applications and partners send data to @app.Name; downstream ones receive it. Retired integrations are left out.</span>
-            <span class="spacer"></span>
-            <label class="inline-gap small">Depth
-                <select @bind="depth" @bind:after="LoadDependenciesAsync" style="width:auto">
-                    @for (var step = 1; step <= PortfolioService.MaxDependencyDepth; step++)
-                    {
-                        var n = step;
-                        <option value="@n">@n step@(n == 1 ? "" : "s")</option>
-                    }
-                </select>
-            </label>
-            <a class="small" href="/portfolio/map?focus=@app.Id&depth=@depth">Open in map →</a>
-        </div>
-        @if (deps is { } dv && dv.Upstream.Count + dv.Downstream.Count > 0)
-        {
-            <div class="settings">
-                <DependencyList Title="Upstream" Hint="feeds it" Rows="dv.Upstream" />
-                <DependencyList Title="Downstream" Hint="it feeds" Rows="dv.Downstream" />
-            </div>
-            <div class="map-card">@((MarkupString)mapSvg)</div>
-        }
-        else
-        {
-            <div class="muted small">No dependencies: no live integrations touch @app.Name.</div>
-        }
-    </div>
-
-    <div class="card stack" style="margin-top:1rem">
-        <div class="row">
-            <h2 style="margin:0">Business processes</h2>
-            <span class="muted small">Processes that use @app.Name, or rely on one of its integrations.</span>
-            <span class="spacer"></span>
-            <a class="small" href="/portfolio/processes">All processes →</a>
-        </div>
-        @if (processUses.Count == 0)
-        {
-            <div class="muted small">No processes are linked to @app.Name yet. Open a process and add it under “Applications used”.</div>
-        }
-        else
-        {
-            <ul class="dep-list">
-                @foreach (var u in processUses)
-                {
-                    <li>
-                        <span class="inline-gap">
-                            <a href="/portfolio/processes/@u.Process.Id"><b>@u.Process.Name</b></a>
-                            @if (u.Use is { IsPrimary: true }) { <span class="badge tag">primary system</span> }
-                            @if (u.Use?.Usage is { } usage) { <span class="muted small">@usage</span> }
-                            @if (u.Integrations.Count > 0)
-                            {
-                                <span class="muted small">relies on @string.Join(", ", u.Integrations.Select(i => i.Name))</span>
-                            }
-                            @{ var pains = u.Process.PainPoints.Count(pp => pp.Status == PainPointStatus.Open && pp.ApplicationId == app.Id); }
-                            @if (pains > 0) { <span class="due-soon small">@pains open pain point@(pains == 1 ? "" : "s") here</span> }
-                        </span>
-                    </li>
-                }
-            </ul>
-        }
-    </div>
-
-    <div class="card stack" style="margin-top:1rem">
-        <div class="row">
-            <h2 style="margin:0">Roadmap items</h2>
-            <span class="muted small">Initiatives and features from any roadmap that change this application. Status and progress come from the roadmap.</span>
-        </div>
-        @if (linked.Count == 0)
-        {
-            <div class="muted small">Nothing linked yet.</div>
-        }
-        else
-        {
-            <div class="table-wrap">
-                <table class="tree">
-                    <thead>
-                        <tr><th>Item</th><th>Roadmap</th><th>Impact</th><th>Status</th><th>Progress</th><th>Dates</th><th>Owner</th><th></th></tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var l in linked)
-                        {
-                            <tr>
-                                <td class="title-cell"><TypeBadge Type="l.ItemType" /> <a href="/products/@l.ProductId">@l.Title</a></td>
-                                <td>@l.ProductName</td>
-                                <td>
-                                    <select value="@l.Impact" @onchange="e => RelinkAsync(l, e)" style="width:auto">
-                                        @foreach (var i in Enum.GetValues<InitiativeImpact>())
-                                        {
-                                            <option value="@i">@PortfolioText.Label(i)</option>
-                                        }
-                                    </select>
-                                </td>
-                                <td><StatusBadge Status="l.Status" /></td>
-                                <td class="progress-cell"><div class="progress"><span style="width:@(l.ProgressPct)%"></span></div> <span class="small muted">@l.ProgressPct%</span></td>
-                                <td class="small">@Ui.DateRange(l.StartDate, l.EndDate)</td>
-                                <td>@(l.Owner ?? "–")</td>
-                                <td><button class="btn sm" @onclick="() => RunAsync(() => Svc.UnlinkItemAsync(app.Id, l.ItemId))">Unlink</button></td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        }
-        <div class="row add-row">
-            <select @bind="linkProductId" @bind:after="LoadLinkableAsync" style="width:auto">
-                <option value="0">— roadmap —</option>
-                @foreach (var product in products)
-                {
-                    <option value="@product.Id">@product.Name</option>
-                }
-            </select>
-            <select @bind="linkItemId" style="flex:1;width:auto" disabled="@(linkProductId == 0)">
-                <option value="0">— item —</option>
-                @foreach (var i in linkable.Where(i => linked.All(l => l.ItemId != i.Id)))
-                {
-                    <option value="@i.Id">@i.ItemType: @(i.Path.Length > 0 ? $"{i.Path} › " : "")@i.Title</option>
-                }
-            </select>
-            <select @bind="linkImpact" style="width:auto">
-                @foreach (var i in Enum.GetValues<InitiativeImpact>())
-                {
-                    <option value="@i">@PortfolioText.Label(i)</option>
-                }
-            </select>
-            <button class="btn" disabled="@(linkItemId == 0)" @onclick="LinkAsync">Link</button>
-        </div>
-    </div>
-
-    @if (benefits.Count > 0)
-    {
         <div class="card stack" style="margin-top:1rem">
             <div class="row">
-                <h2 style="margin:0">Benefits</h2>
-                <span class="muted small">Value roadmap work is expected to deliver through @app.Name.</span>
+                <h2 style="margin:0">Integrations</h2>
+                <span class="muted small">Flows where @app.Name is the source, target or middle hop.</span>
                 <span class="spacer"></span>
-                <a class="small" href="/portfolio/benefits">All benefits →</a>
+                <button class="btn" @onclick="NewIntegration">+ New integration</button>
             </div>
-            <ul class="dep-list">
-                @foreach (var b in benefits)
-                {
-                    <li>
-                        <BenefitStatusBadge Status="BenefitMath.Status(b, today)" />
-                        <span class="small">@b.Description <span class="muted">· <a href="/products/@b.RoadmapItem?.ProductId">@b.RoadmapItem?.Title</a></span></span>
-                        <span class="spacer"></span>
-                        <span class="small nowrap">@PortfolioUi.Amount(BenefitMath.Actual(b), b.Unit) / @PortfolioUi.Amount(b.ExpectedValue, b.Unit)</span>
-                        <Realization Pct="BenefitMath.RealizationPct(b)" />
-                    </li>
-                }
-            </ul>
+            @if (integrations.Count == 0)
+            {
+                <div class="muted small">No integrations yet.</div>
+            }
+            else
+            {
+                <IntegrationTable Items="integrations" Today="today" Current="NodeRef.App(app.Id)" />
+            }
+        </div>
+
+        <div class="card stack" style="margin-top:1rem">
+            <div class="row">
+                <h2 style="margin:0">Dependencies</h2>
+                <span class="muted small">Upstream applications and partners send data to @app.Name; downstream ones receive it. Retired integrations are left out.</span>
+                <span class="spacer"></span>
+                <label class="inline-gap small">Depth
+                    <select @bind="depth" @bind:after="LoadDependenciesAsync" style="width:auto">
+                        @for (var step = 1; step <= PortfolioService.MaxDependencyDepth; step++)
+                        {
+                            var n = step;
+                            <option value="@n">@n step@(n == 1 ? "" : "s")</option>
+                        }
+                    </select>
+                </label>
+                <a class="small" href="/portfolio/map?focus=@app.Id&depth=@depth">Open in map →</a>
+            </div>
+            @if (deps is { } dv && dv.Upstream.Count + dv.Downstream.Count > 0)
+            {
+                <div class="settings">
+                    <DependencyList Title="Upstream" Hint="feeds it" Rows="dv.Upstream" />
+                    <DependencyList Title="Downstream" Hint="it feeds" Rows="dv.Downstream" />
+                </div>
+                <div class="map-card">@((MarkupString)mapSvg)</div>
+            }
+            else
+            {
+                <div class="muted small">No dependencies: no live integrations touch @app.Name.</div>
+            }
+        </div>
+
+        <div class="card stack" style="margin-top:1rem">
+            <div class="row">
+                <h2 style="margin:0">Business processes</h2>
+                <span class="muted small">Processes that use @app.Name, or rely on one of its integrations.</span>
+                <span class="spacer"></span>
+                <a class="small" href="/portfolio/processes">All processes →</a>
+            </div>
+            @if (processUses.Count == 0)
+            {
+                <div class="muted small">No processes are linked to @app.Name yet. Open a process and add it under “Applications used”.</div>
+            }
+            else
+            {
+                <ul class="dep-list">
+                    @foreach (var u in processUses)
+                    {
+                        <li>
+                            <span class="inline-gap">
+                                <a href="/portfolio/processes/@u.Process.Id"><b>@u.Process.Name</b></a>
+                                @if (u.Use is { IsPrimary: true }) { <span class="badge tag">primary system</span> }
+                                @if (u.Use?.Usage is { } usage) { <span class="muted small">@usage</span> }
+                                @if (u.Integrations.Count > 0)
+                                {
+                                    <span class="muted small">relies on @string.Join(", ", u.Integrations.Select(i => i.Name))</span>
+                                }
+                                @{ var pains = u.Process.PainPoints.Count(pp => pp.Status == PainPointStatus.Open && pp.ApplicationId == app.Id); }
+                                @if (pains > 0) { <span class="due-soon small">@pains open pain point@(pains == 1 ? "" : "s") here</span> }
+                            </span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="card stack" style="margin-top:1rem">
+            <div class="row">
+                <h2 style="margin:0">Roadmap items</h2>
+                <span class="muted small">Initiatives and features from any roadmap that change this application. Status and progress come from the roadmap.</span>
+            </div>
+            @if (linked.Count == 0)
+            {
+                <div class="muted small">Nothing linked yet.</div>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table class="tree">
+                        <thead>
+                            <tr><th>Item</th><th>Roadmap</th><th>Impact</th><th>Status</th><th>Progress</th><th>Dates</th><th>Owner</th><th></th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in linked)
+                            {
+                                <tr>
+                                    <td class="title-cell"><TypeBadge Type="l.ItemType" /> <a href="/products/@l.ProductId">@l.Title</a></td>
+                                    <td>@l.ProductName</td>
+                                    <td>
+                                        <select value="@l.Impact" @onchange="e => RelinkAsync(l, e)" style="width:auto">
+                                            @foreach (var i in Enum.GetValues<InitiativeImpact>())
+                                            {
+                                                <option value="@i">@PortfolioText.Label(i)</option>
+                                            }
+                                        </select>
+                                    </td>
+                                    <td><StatusBadge Status="l.Status" /></td>
+                                    <td class="progress-cell"><div class="progress"><span style="width:@(l.ProgressPct)%"></span></div> <span class="small muted">@l.ProgressPct%</span></td>
+                                    <td class="small">@Ui.DateRange(l.StartDate, l.EndDate)</td>
+                                    <td>@(l.Owner ?? "–")</td>
+                                    <td><button class="btn sm" @onclick="() => RunAsync(() => Svc.UnlinkItemAsync(app.Id, l.ItemId))">Unlink</button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            <div class="row add-row">
+                <select @bind="linkProductId" @bind:after="LoadLinkableAsync" style="width:auto">
+                    <option value="0">— roadmap —</option>
+                    @foreach (var product in products)
+                    {
+                        <option value="@product.Id">@product.Name</option>
+                    }
+                </select>
+                <select @bind="linkItemId" style="flex:1;width:auto" disabled="@(linkProductId == 0)">
+                    <option value="0">— item —</option>
+                    @foreach (var i in linkable.Where(i => linked.All(l => l.ItemId != i.Id)))
+                    {
+                        <option value="@i.Id">@i.ItemType: @(i.Path.Length > 0 ? $"{i.Path} › " : "")@i.Title</option>
+                    }
+                </select>
+                <select @bind="linkImpact" style="width:auto">
+                    @foreach (var i in Enum.GetValues<InitiativeImpact>())
+                    {
+                        <option value="@i">@PortfolioText.Label(i)</option>
+                    }
+                </select>
+                <button class="btn" disabled="@(linkItemId == 0)" @onclick="LinkAsync">Link</button>
+            </div>
+        </div>
+
+        @if (benefits.Count > 0)
+        {
+            <div class="card stack" style="margin-top:1rem">
+                <div class="row">
+                    <h2 style="margin:0">Benefits</h2>
+                    <span class="muted small">Value roadmap work is expected to deliver through @app.Name.</span>
+                    <span class="spacer"></span>
+                    <a class="small" href="/portfolio/benefits">All benefits →</a>
+                </div>
+                <ul class="dep-list">
+                    @foreach (var b in benefits)
+                    {
+                        <li>
+                            <BenefitStatusBadge Status="BenefitMath.Status(b, today)" />
+                            <span class="small">@b.Description <span class="muted">· <a href="/products/@b.RoadmapItem?.ProductId">@b.RoadmapItem?.Title</a></span></span>
+                            <span class="spacer"></span>
+                            <span class="small nowrap">@PortfolioUi.Amount(BenefitMath.Actual(b), b.Unit) / @PortfolioUi.Amount(b.ExpectedValue, b.Unit)</span>
+                            <Realization Pct="BenefitMath.RealizationPct(b)" />
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        <ApplicationFeatures ApplicationId="app.Id" Name="@app.Name" />
+        <DeploymentList ApplicationId="app.Id" Name="@app.Name" />
+        <DocumentList Target="new DocumentTarget(DocumentTargetKind.Application, app.Id)" ProductId="app.ProductId" Name="@app.Name" />
+        <TodoPanel Link="new TodoLink(TodoLinkKind.Application, app.Id)" Name="@app.Name" />
+        <DecisionList Target="new DecisionTarget(DecisionTargetKind.Application, app.Id)" Name="@app.Name" />
+
+        <div class="card stack" style="margin-top:1rem">
+            <h2>History</h2>
+            <PortfolioActivityList Entries="history" />
         </div>
     }
-
-    <ApplicationFeatures ApplicationId="app.Id" Name="@app.Name" />
-    <DeploymentList ApplicationId="app.Id" Name="@app.Name" />
-    <DocumentList Target="new DocumentTarget(DocumentTargetKind.Application, app.Id)" ProductId="app.ProductId" Name="@app.Name" />
-    <TodoPanel Link="new TodoLink(TodoLinkKind.Application, app.Id)" Name="@app.Name" />
-    <DecisionList Target="new DecisionTarget(DecisionTargetKind.Application, app.Id)" Name="@app.Name" />
-
-    <div class="card stack" style="margin-top:1rem">
-        <h2>History</h2>
-        <PortfolioActivityList Entries="history" />
-    </div>
 }
 
 @if (editing is not null)
@@ -320,6 +355,12 @@ else
 
 @code {
     [Parameter] public int Id { get; set; }
+    /// <summary>?tab=maintenance shows the Planned maintenance tab.</summary>
+    [SupplyParameterFromQuery(Name = "tab")] public string? Tab { get; set; }
+    private bool IsMaintenance => string.Equals(Tab, "maintenance", StringComparison.OrdinalIgnoreCase);
+    private MaintenanceOccurrence? nextMaintenance;
+    private int upcomingMaintenance;
+    private FreezePeriod? activeFreeze, nextFreeze;
 
     private Application? app;
     private bool loaded;
@@ -370,7 +411,19 @@ else
         processUses = await Svc.GetProcessesForApplicationAsync(Id);
         benefits = await Svc.GetBenefitsAsync(applicationId: Id);
         health = (await Svc.GetHealthAsync()).GetValueOrDefault(Id);
+        await LoadMaintenanceAsync();
         await LoadDependenciesAsync();
+    }
+
+    private async Task LoadMaintenanceAsync()
+    {
+        var events = await Svc.GetMaintenanceAsync(Id);
+        var now = Svc.Now;
+        nextMaintenance = MaintenanceRules.Next(events, now);
+        upcomingMaintenance = MaintenanceRules.Schedule(events, now, now.AddDays(30)).Count;
+        var freezes = FreezeRules.Current(await Svc.GetFreezePeriodsForAsync(Id), Svc.Today);
+        activeFreeze = freezes.FirstOrDefault(f => FreezeRules.State(f, Svc.Today) == FreezeState.Active);
+        nextFreeze = freezes.FirstOrDefault(f => FreezeRules.State(f, Svc.Today) == FreezeState.Upcoming);
     }
 
     private async Task LoadDependenciesAsync()

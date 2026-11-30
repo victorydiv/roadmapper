@@ -90,6 +90,37 @@ internal static class PortfolioModel
             e.HasIndex(x => new { x.ApplicationId, x.AuditedOn });
         });
 
+        b.Entity<MaintenanceEvent>(e =>
+        {
+            e.ToTable("MaintenanceEvents");
+            e.Property(x => x.Description).IsRequired().HasMaxLength(MaintenanceRules.MaxDescriptionLength);
+            e.Property(x => x.Notes).HasMaxLength(MaintenanceRules.MaxNotesLength);
+            e.Property(x => x.Downtime).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Repeat).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(x => x.Application).WithMany(a => a.Maintenance).HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ApplicationId);
+        });
+
+        b.Entity<FreezePeriod>(e =>
+        {
+            e.ToTable("FreezePeriods");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(Name);
+            e.Property(x => x.Notes).HasMaxLength(FreezeRules.MaxNotesLength);
+            e.Ignore(x => x.StartsAt);
+            e.Ignore(x => x.EndsAt);
+            e.Ignore(x => x.Days);
+            e.HasIndex(x => x.StartsOn);
+        });
+
+        b.Entity<FreezePeriodApplication>(e =>
+        {
+            e.ToTable("FreezePeriodApplications");
+            e.HasKey(x => new { x.FreezePeriodId, x.ApplicationId });
+            e.HasOne(x => x.FreezePeriod).WithMany(f => f.Applications).HasForeignKey(x => x.FreezePeriodId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Application).WithMany().HasForeignKey(x => x.ApplicationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ApplicationId);
+        });
+
         b.Entity<ApplicationSupportContact>(e =>
         {
             e.ToTable("ApplicationSupportContacts");

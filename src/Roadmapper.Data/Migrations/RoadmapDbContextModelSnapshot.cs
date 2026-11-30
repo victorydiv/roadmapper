@@ -1145,6 +1145,58 @@ namespace Roadmapper.Data.Migrations
                     b.ToTable("FitRequirements", (string)null);
                 });
 
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FreezePeriod", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("EndsOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsGlobal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartsOn");
+
+                    b.ToTable("FreezePeriods", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FreezePeriodApplication", b =>
+                {
+                    b.Property<int>("FreezePeriodId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("FreezePeriodId", "ApplicationId");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("FreezePeriodApplications", (string)null);
+                });
+
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>
                 {
                     b.Property<int>("Id")
@@ -1348,6 +1400,59 @@ namespace Roadmapper.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("LinkedWorkbooks", (string)null);
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.MaintenanceEvent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ApplicationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Downtime")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Repeat")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RepeatEvery")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly?>("RepeatUntil")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApplicationId");
+
+                    b.ToTable("MaintenanceEvents", (string)null);
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.PortfolioAuditEntry", b =>
@@ -3614,6 +3719,25 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("FitCheck");
                 });
 
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FreezePeriodApplication", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.Application", "Application")
+                        .WithMany()
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Roadmapper.Core.Portfolio.FreezePeriod", "FreezePeriod")
+                        .WithMany("Applications")
+                        .HasForeignKey("FreezePeriodId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("FreezePeriod");
+                });
+
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>
                 {
                     b.HasOne("Roadmapper.Core.Portfolio.Contact", "Owner")
@@ -3675,6 +3799,17 @@ namespace Roadmapper.Data.Migrations
                     b.Navigation("Integration");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.MaintenanceEvent", b =>
+                {
+                    b.HasOne("Roadmapper.Core.Portfolio.Application", "Application")
+                        .WithMany("Maintenance")
+                        .HasForeignKey("ApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Application");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.PortfolioDocument", b =>
@@ -4059,6 +4194,8 @@ namespace Roadmapper.Data.Migrations
                 {
                     b.Navigation("Initiatives");
 
+                    b.Navigation("Maintenance");
+
                     b.Navigation("SupportContacts");
 
                     b.Navigation("UserAudits");
@@ -4104,6 +4241,11 @@ namespace Roadmapper.Data.Migrations
             modelBuilder.Entity("Roadmapper.Core.Portfolio.FitCheck", b =>
                 {
                     b.Navigation("Requirements");
+                });
+
+            modelBuilder.Entity("Roadmapper.Core.Portfolio.FreezePeriod", b =>
+                {
+                    b.Navigation("Applications");
                 });
 
             modelBuilder.Entity("Roadmapper.Core.Portfolio.Integration", b =>

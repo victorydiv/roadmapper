@@ -121,6 +121,8 @@ public class Application
     public List<ApplicationSupportContact> SupportContacts { get; set; } = new();
     public List<ApplicationInitiative> Initiatives { get; set; } = new();
     public List<UserAudit> UserAudits { get; set; } = new();
+    /// <summary>Planned maintenance, single or repeating.</summary>
+    public List<MaintenanceEvent> Maintenance { get; set; } = new();
 
     public DateOnly? RenewalDate => Contract?.RenewalDate;
     public DateOnly? NoticeDeadline => Contract?.NoticeDeadline;

@@ -1,0 +1,251 @@
+@page "/portfolio/freezes"
+@inject PortfolioService Svc
+
+<PortfolioHeader Title="Freeze periods" Subtitle="Days when no changes or maintenance should happen, for every application or just some.">
+    <button class="btn primary" @onclick="New">+ Add freeze period</button>
+</PortfolioHeader>
+
+@if (freezes is null || apps is null)
+{
+    <p class="muted">Loading…</p>
+}
+else
+{
+    var rows = Rows();
+    <div class="card stack" id="freezes">
+        <div class="row" style="flex-wrap:wrap">
+            <div class="segmented" title="Which freeze periods to show">
+                <button class="@(show == Show.Current ? "on" : "")" @onclick="() => show = Show.Current">Current &amp; upcoming</button>
+                <button class="@(show == Show.Past ? "on" : "")" @onclick="() => show = Show.Past">Past</button>
+                <button class="@(show == Show.All ? "on" : "")" @onclick="() => show = Show.All">All</button>
+            </div>
+            <span class="spacer"></span>
+            <span class="muted small">Maintenance planned inside a freeze is flagged here and on the application's Planned maintenance tab.</span>
+        </div>
+        @if (freezes.Count == 0)
+        {
+            <div class="muted small">No freeze periods yet. <b>Add freeze period</b> to block out e.g. peak season or year-end close, for all applications (global) or chosen ones.</div>
+        }
+        else if (rows.Count == 0)
+        {
+            <div class="muted small">@(show == Show.Past ? "No freeze period has ended yet." : "None current or coming up.") <a href="" @onclick="() => show = Show.All" @onclick:preventDefault>Show all</a></div>
+        }
+        else
+        {
+            <table class="tree maint-list">
+                <thead><tr><th>Name</th><th>Dates</th><th class="num">Days</th><th>Applies to</th><th>Status</th><th>Maintenance during it</th></tr></thead>
+                <tbody>
+                    @foreach (var f in rows)
+                    {
+                        var state = FreezeRules.State(f, today);
+                        var clashes = Clashes(f);
+                        <tr class="clickable @(state == FreezeState.Ended && show == Show.All ? "past" : "")" title="Edit" @onclick="() => Edit(f)">
+                            <td style="white-space:normal">
+                                <b>@f.Name</b>
+                                @if (f.Notes is { } n) { <div class="muted small">@n</div> }
+                            </td>
+                            <td class="nowrap">@FreezeRules.Dates(f)</td>
+                            <td class="num">@f.Days</td>
+                            <td style="white-space:normal">
+                                @if (f.IsGlobal) { <span class="badge freeze-global" title="Applies to every application">Global</span> }
+                                else if (f.Applications.Count == 0) { <span class="muted small">No applications left</span> }
+                                else
+                                {
+                                    @foreach (var (a, i) in f.Applications.Where(a => a.Application is not null).OrderBy(a => a.Application!.Name, StringComparer.OrdinalIgnoreCase).Select((a, i) => (a, i)))
+                                    {
+                                        @(i > 0 ? ", " : "")<a href="/portfolio/applications/@a.ApplicationId?tab=maintenance" @onclick:stopPropagation>@a.Application!.Name</a>
+                                    }
+                                }
+                            </td>
+                            <td class="nowrap">
+                                <span class="badge @(state switch { FreezeState.Active => "freeze-active", FreezeState.Upcoming => "tag", _ => "" })">@FreezeRules.StateLabel(f, today)</span>
+                            </td>
+                            <td style="white-space:normal" class="small">
+                                @if (clashes.Count == 0) { <span class="muted">None</span> }
+                                else
+                                {
+                                    <span class="badge freeze-clash">⚠ @clashes.Count planned</span>
+                                    @foreach (var o in clashes.Take(3))
+                                    {
+                                        <div><a href="/portfolio/applications/@o.Event.ApplicationId?tab=maintenance" @onclick:stopPropagation>@o.Event.Application?.Name</a>: @o.Event.Description, @o.Start.ToString("MMM d h:mm tt")</div>
+                                    }
+                                    @if (clashes.Count > 3) { <div class="muted">and @(clashes.Count - 3) more</div> }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="muted small">@rows.Count freeze period@(rows.Count == 1 ? "" : "s"). Click one to change it. Each runs from the start of its first day to the end of its last.</div>
+        }
+    </div>
+}
+
+@if (editing is { } d)
+{
+    <div class="modal-backdrop">
+        <div class="modal">
+            <div class="modal-head">
+                <h2 style="margin:0">@(d.IsNew ? "Add freeze period" : "Freeze period")</h2>
+                <span class="spacer"></span>
+                <button type="button" class="btn icon" title="Close" @onclick="() => editing = null">✕</button>
+            </div>
+            <div class="modal-body stack">
+                @if (error is not null)
+                {
+                    <div class="alert">@error</div>
+                }
+                <label class="field">Name
+                    <input @bind="d.Name" @bind:event="oninput" placeholder="e.g. Peak season, Year-end close" maxlength="@PortfolioRules.MaxNameLength" />
+                </label>
+                <div class="row" style="flex-wrap:wrap;align-items:flex-end">
+                    <label class="field" style="width:180px">First day
+                        <InputDate @bind-Value="d.StartsOn" @bind-Value:after="StartChanged" />
+                    </label>
+                    <label class="field" style="width:180px">Last day
+                        <InputDate @bind-Value="d.EndsOn" />
+                    </label>
+                    @if (d.StartsOn is { } s && d.EndsOn is { } e && e >= s)
+                    {
+                        <span class="muted small" style="padding-bottom:.5rem">@(e.DayNumber - s.DayNumber + 1) day@(e == s ? "" : "s"), both included</span>
+                    }
+                </div>
+                <label class="row" style="gap:.4rem">
+                    <input type="checkbox" @bind="d.IsGlobal" />
+                    <span><b>Global</b>: applies to every application, including ones added later</span>
+                </label>
+                @if (!d.IsGlobal)
+                {
+                    <div class="field">
+                        <div class="row">
+                            <span>Applies to <span class="muted small">(@d.ApplicationIds.Count chosen)</span></span>
+                            <span class="spacer"></span>
+                            <input placeholder="Find an application" @bind="appSearch" @bind:event="oninput" style="max-width:220px" />
+                        </div>
+                        <div class="freeze-apps">
+                            @foreach (var a in PickerApps())
+                            {
+                                <label class="row nowrap" style="gap:.4rem">
+                                    <input type="checkbox" checked="@d.ApplicationIds.Contains(a.Id)" @onchange="ev => Toggle(a.Id, ev)" />
+                                    <span>@a.Name</span>
+                                    @if (a.Status == LifecycleStatus.Retired) { <span class="muted small">retired</span> }
+                                </label>
+                            }
+                        </div>
+                    </div>
+                }
+                <label class="field">Notes
+                    <textarea rows="3" @bind="d.Notes" placeholder="optional: why, who approved it, what's still allowed (e.g. emergency fixes)"></textarea>
+                </label>
+            </div>
+            <div class="modal-foot">
+                @if (!d.IsNew)
+                {
+                    @if (confirmDelete)
+                    {
+                        <button type="button" class="btn danger" @onclick="DeleteAsync">Delete it</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn danger" @onclick="() => confirmDelete = true">Delete</button>
+                    }
+                }
+                <span class="spacer"></span>
+                <button type="button" class="btn" @onclick="() => editing = null">Cancel</button>
+                <button type="button" class="btn primary" disabled="@saving" @onclick="SaveAsync">Save</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private enum Show { Current, Past, All }
+
+    private List<FreezePeriod>? freezes;
+    private List<Application>? apps;
+    private List<MaintenanceEvent> maintenance = [];
+    private Show show = Show.Current;
+    private DateOnly today;
+    private FreezeDraft? editing;
+    private string? error, appSearch;
+    private bool saving, confirmDelete;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        today = Svc.Today;
+        freezes = await Svc.GetFreezePeriodsAsync();
+        apps = (await Svc.GetApplicationsAsync()).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        maintenance = await Svc.GetAllMaintenanceAsync();
+    }
+
+    private List<FreezePeriod> Rows() => freezes is null ? [] : show switch
+    {
+        Show.Current => FreezeRules.Current(freezes, today),
+        Show.Past => freezes.Where(f => f.EndsOn < today).OrderByDescending(f => f.StartsOn).ToList(),
+        _ => freezes,
+    };
+
+    /// <summary>Maintenance occurrences, on the applications the freeze covers, that fall inside it.</summary>
+    private List<MaintenanceOccurrence> Clashes(FreezePeriod f) =>
+        MaintenanceRules.Schedule(maintenance.Where(m => FreezeRules.AppliesTo(f, m.ApplicationId)), f.StartsAt, f.EndsAt);
+
+    /// <summary>Chosen ones first, then the rest that match the search; retired ones only when chosen or searched for.</summary>
+    private IEnumerable<Application> PickerApps()
+    {
+        var d = editing!;
+        var q = appSearch?.Trim();
+        return apps!.Where(a => d.ApplicationIds.Contains(a.Id)
+                || (string.IsNullOrEmpty(q) ? a.Status != LifecycleStatus.Retired : a.Name.Contains(q, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(a => d.ApplicationIds.Contains(a.Id));
+    }
+
+    private void Toggle(int id, ChangeEventArgs e)
+    {
+        if (editing is null) return;
+        if (e.Value is true) editing.ApplicationIds.Add(id);
+        else editing.ApplicationIds.Remove(id);
+    }
+
+    /// <summary>A new start after the last day moves the last day with it.</summary>
+    private void StartChanged()
+    {
+        if (editing is { StartsOn: { } s } d && (d.EndsOn is null || d.EndsOn < s)) d.EndsOn = s;
+    }
+
+    private void New()
+    {
+        error = null; confirmDelete = false; appSearch = null;
+        editing = new FreezeDraft { IsGlobal = true };
+    }
+
+    private void Edit(FreezePeriod f)
+    {
+        error = null; confirmDelete = false; appSearch = null;
+        editing = FreezeDraft.From(f);
+    }
+
+    private async Task SaveAsync()
+    {
+        if (editing is null) return;
+        saving = true;
+        error = null;
+        try
+        {
+            await Svc.SaveFreezePeriodAsync(editing);
+            editing = null;
+            await LoadAsync();
+        }
+        catch (InvalidOperationException ex) { error = ex.Message; }
+        finally { saving = false; }
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (editing is null) return;
+        await Svc.DeleteFreezePeriodAsync(editing.Id);
+        editing = null;
+        await LoadAsync();
+    }
+}

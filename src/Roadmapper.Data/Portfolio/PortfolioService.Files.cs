@@ -100,7 +100,7 @@ public partial class PortfolioService
                 Id = p.Id, Name = p.Name, Type = p.Type, Status = p.Status, Importance = p.Importance, AccountCode = p.AccountCode,
                 EdiQualifier = p.EdiQualifier, EdiId = p.EdiId, GsId = p.GsId, RelationshipOwnerId = p.RelationshipOwnerId, Notes = p.Notes,
             }).ToList(),
-            Applications = (await db.Applications.AsNoTracking().Include(a => a.SupportContacts).Include(a => a.Initiatives).Include(a => a.UserAudits).AsSplitQuery()
+            Applications = (await db.Applications.AsNoTracking().Include(a => a.SupportContacts).Include(a => a.Initiatives).Include(a => a.UserAudits).Include(a => a.Maintenance).AsSplitQuery()
                 .OrderBy(a => a.Id).ToListAsync()).Select(a => new PfApplication
             {
                 Id = a.Id, Name = a.Name, Description = a.Description, Category = a.Category, VendorId = a.VendorId, ContractId = a.ContractId,
@@ -112,6 +112,8 @@ public partial class PortfolioService
                 Initiatives = a.Initiatives.Where(l => index.RefOf(l.RoadmapItemId) is not null)
                     .Select(l => new PfInitiativeLink(index.RefOf(l.RoadmapItemId)!, l.ImpactType)).ToList(),
                 UserAudits = a.UserAudits.OrderBy(u => u.AuditedOn).ThenBy(u => u.Id).Select(u => new PfUserAudit(u.AuditedOn, u.UserCount, u.MaxUsers, u.Note)).ToList(),
+                Maintenance = a.Maintenance.OrderBy(m => m.StartsAt).ThenBy(m => m.Id)
+                    .Select(m => new PfMaintenance(m.Description, m.StartsAt, m.DurationMinutes, m.Downtime, m.Repeat, m.RepeatEvery, m.RepeatUntil, m.Notes)).ToList(),
             }).ToList(),
             Integrations = (await db.Integrations.AsNoTracking().Include(i => i.Risks).AsSplitQuery().OrderBy(i => i.Id).ToListAsync())
                 .Select(i => new PfIntegration
@@ -208,6 +210,11 @@ public partial class PortfolioService
                     Billing = p.Billing.OrderBy(b => b.BilledOn).ThenBy(b => b.Id)
                         .Select(b => new PfDevBilling(b.BilledOn, b.DevCategoryId ?? 0, b.Description, b.Hours, b.Amount, b.Reference, b.Note)).ToList(),
                 }).ToList(),
+            Freezes = (await db.FreezePeriods.AsNoTracking().Include(f => f.Applications).OrderBy(f => f.StartsOn).ThenBy(f => f.Id).ToListAsync()).Select(f => new PfFreeze
+            {
+                Name = f.Name, StartsOn = f.StartsOn, EndsOn = f.EndsOn, IsGlobal = f.IsGlobal, Notes = f.Notes,
+                ApplicationIds = f.Applications.Select(a => a.ApplicationId).Order().ToList(),
+            }).ToList(),
             Todos = (await db.Todos.AsNoTracking().OrderBy(t => t.Id).ToListAsync()).Select(t => new PfTodo
             {
                 Title = t.Title, Notes = t.Notes, DueDate = t.DueDate, RemindOn = t.RemindOn, Priority = t.Priority, CompletedOn = t.CompletedOn,
@@ -447,6 +454,18 @@ public partial class PortfolioService
                     MaxUsers = u.MaxUsers is >= 0 and <= LicenseRules.MaxUsersLimit ? u.MaxUsers : null,
                     Note = u.Note is { Length: > 0 } n ? (n.Length > SowRules.MaxNoteLength ? n[..SowRules.MaxNoteLength] : n) : null,
                 });
+            foreach (var m in f.Maintenance)
+            {
+                var md = MaintenanceDraft.From(new MaintenanceEvent
+                {
+                    ApplicationId = row.Id, Description = m.Description, StartsAt = m.StartsAt, DurationMinutes = m.DurationMinutes, Downtime = m.Downtime,
+                    Repeat = m.Repeat, RepeatEvery = m.RepeatEvery, RepeatUntil = m.RepeatUntil, Notes = m.Notes,
+                });
+                if (md.Validate() is { } badMaintenance) { result.Skipped.Add($"Maintenance “{m.Description}” on {f.Name} ({badMaintenance})"); continue; }
+                var ev = new MaintenanceEvent { CreatedAt = now, UpdatedAt = now };
+                md.ApplyTo(ev);
+                db.MaintenanceEvents.Add(ev);
+            }
             foreach (var sc in f.Support.DistinctBy(x => (x.ContactId, x.Role)))
                 if (Map(contactMap, sc.ContactId) is { } cid)
                     db.ApplicationSupportContacts.Add(new ApplicationSupportContact { ApplicationId = row.Id, ContactId = cid, Role = sc.Role, Note = sc.Note });
@@ -712,6 +731,32 @@ public partial class PortfolioService
         await db.SaveChangesAsync();
         foreach (var (p, row) in newDevProjects) devProjectMap[p.Id] = row.Id;
         result.Count("development projects", newDevProjects.Count);
+
+        // Freeze periods: on a merge, one with the same name and dates as one already here is skipped. One that names
+        // only applications that didn't come across is skipped too, rather than becoming global.
+        var existingFreezes = await db.FreezePeriods.AsNoTracking().ToListAsync();
+        var newFreezes = 0;
+        foreach (var f in file.Freezes)
+        {
+            var fd = new FreezeDraft
+            {
+                Name = f.Name ?? "", StartsOn = f.StartsOn, EndsOn = f.EndsOn, IsGlobal = f.IsGlobal, Notes = f.Notes,
+                ApplicationIds = f.IsGlobal ? [] : f.ApplicationIds.Select(a => Map(appMap, a)).OfType<int>().ToHashSet(),
+            };
+            if (fd.Validate() is { } badFreeze) { result.Skipped.Add($"Freeze period “{f.Name}” ({badFreeze})"); continue; }
+            if (merge && existingFreezes.Any(x => string.Equals(x.Name, fd.Name.Trim(), StringComparison.OrdinalIgnoreCase) && x.StartsOn == f.StartsOn && x.EndsOn == f.EndsOn))
+            {
+                result.Skipped.Add($"Freeze period {f.Name} (already here)");
+                continue;
+            }
+            var row = new FreezePeriod { CreatedAt = now, UpdatedAt = now };
+            fd.ApplyTo(row);
+            row.Applications = fd.ApplicationIds.Select(a => new FreezePeriodApplication { ApplicationId = a }).ToList();
+            db.FreezePeriods.Add(row);
+            newFreezes++;
+        }
+        await db.SaveChangesAsync();
+        result.Count("freeze periods", newFreezes);
 
         // To-dos: on a merge, one with the same title, due date and link as one already here is skipped.
         var existingTodos = await db.Todos.AsNoTracking().ToListAsync();

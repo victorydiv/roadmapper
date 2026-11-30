@@ -636,6 +636,43 @@ An application's page also shows its **health**, support contacts (with roles su
 
 You can't delete an application that integrations still use; set it to Retired instead, or delete the integrations first.
 
+#### Planned maintenance
+
+An application's page has two tabs: **Overview** (everything above) and **Planned maintenance**. The tab's count is how many maintenance windows fall in the next 30 days, and the Overview's **Next maintenance** shows the next one (or the one underway).
+
+**Scheduling:** click **+ Schedule maintenance** and enter:
+
+| Field | Meaning |
+|---|---|
+| Description | What's being done, e.g. *Monthly patching*. |
+| Starts | Date and time, in local time as you enter it. |
+| Duration | A number of minutes, hours or days (up to 30 days). |
+| Downtime | **No downtime**, **Partial / degraded** or **Full outage**. |
+| Repeats | **Doesn't repeat**, or every *n* days, weeks or months. Monthly has three forms, named from the start date: **on the 8th** keeps the day of the month (or the month's last day when it's shorter: Jan 31 → Feb 28 → Mar 31); **on the second Tuesday** keeps the weekday and its week; **on the last Friday** (offered when the start is in the month's last week) keeps the month's last such weekday. For *second Tuesday of every month*, set **Starts** to a second Tuesday and choose **Every … months, on the second Tuesday**. |
+| Until | Optional: the last day an occurrence may start. Leave it blank to repeat indefinitely. |
+| Notes | Optional: who's doing it, a change number, what users should expect. |
+
+As you fill it in, the editor previews the first occurrences and how many there are in all.
+
+**The list** shows every occurrence, one row each: date, time (start – end), duration, description, downtime, and for a repeating event its pattern and which occurrence it is (*#3 of 7*). **Upcoming** shows the occurrences not finished yet, starting with the one underway (**Underway**) or the **Next** one; **Past** shows those finished, most recent first; **All** shows both. An event that repeats with no end date is listed for the next 3, 6, 12 (default) or 24 months. Click a row to change the event; a repeating event changes (or is deleted) with every occurrence. Deleting an application deletes its maintenance, and the backup file includes it.
+
+If a [freeze period](#freeze-periods) applies to the application, the tab lists the current and upcoming ones, and any occurrence that falls inside one is marked **⚠ In freeze**. The editor warns too ("2 occurrences fall in a freeze period: …"), but you can still save it.
+
+#### Freeze periods
+
+**Freeze periods** (a Portfolio tab) are days when no changes or maintenance should happen, e.g. peak season or year-end close. Click **+ Add freeze period** and enter:
+
+| Field | Meaning |
+|---|---|
+| Name | e.g. *Peak season*, *Year-end close*. |
+| First day, Last day | Whole days, both included: the freeze runs from the start of the first day to the end of the last. Setting a first day after the last day moves the last day with it. |
+| Global | Ticked (the default), it applies to every application, including ones added later. Untick it to choose the applications it applies to (retired ones show when you search for them). |
+| Notes | Optional: why, who approved it, what's still allowed. |
+
+The list shows **Current & upcoming** freezes (by start), **Past** or **All**, with how many days each lasts, what it applies to, whether it's **Active**, starting soon or ended, and **Maintenance during it**: the planned maintenance on the applications it covers that falls inside it. Click a row to change or delete it.
+
+On an application's page, the Overview shows the freeze it's in (**Change freeze: Frozen … until …**) or its **Next freeze**, and the Planned maintenance tab flags maintenance inside a freeze. Deleting an application takes it off its freezes. Freeze periods are in the [portfolio backup](#portfolio-settings-backup-and-export); a merge skips one with the same name and dates as one already here.
+
 #### User licenses
 
 **User licenses** (a Portfolio tab) compares how many users each application's license allows with how many were counted in the latest user audit.
@@ -1120,6 +1157,8 @@ All portfolio tables live in the same database; enums are stored as text; names 
 32. **Fit checks** (`FitCheckEngine.Evaluate`, `FitCheck.cs`, `PortfolioService.FitChecks.cs`): weights Must have and Important 3, Nice to have 1, Not needed 0; points Yes 1, Partial ½, No and not rated 0. Fit score = 100 × Σ(weight × points) ÷ Σ weights over the needed features. An application qualifies only with Yes on every must-have. The standard (`ComparisonSettings`, one per category, margin 0–50, default 10) wins when it qualifies unless another qualifying application scores at least the margin more; otherwise the top qualifying application wins. Among candidates within 3 points of the top, the cheapest fully costed one wins (only if all of them are fully costed). Ranking: qualifying first, then score, strength-weighted points, fewer misses, monthly cost, the standard, Active before Evaluating, name. A saved check keeps the answer it gave (`RecommendedApplicationId`, `Verdict`) to flag later changes; a chosen application other than the answer needs a reason. Needs are deleted with their feature; customer, site profile and chosen application are cleared when those are deleted.
 33. **SOW billing** (`SowBillingRules`, `SowBilling.cs`, `PortfolioService.Billing.cs`): an entry needs a description and an amount (negative = credit; hours can't be negative); amounts are rounded to the cent. Budget per category = Σ line amounts (one-time and annual alike) of the saved SOW; budget hours = quantities of labor lines counted in hours. State: no budget and nothing spent → NoBudget; spent > budget (or anything spent with no budget) → Over; spent ≥ warning % of budget → Near; else Ok. The warning (`SowSettings.BudgetWarnPercent`, 1–100, default 80) applies to the total, each category and the hours. Rows: categories with a budget or a bill, in print order. Suggested amount = hours × round(category labor amount ÷ category hours, 2). Saving a SOW keeps its billing; deleting it deletes its billing. An entry belongs to a written SOW (category = `SowCostCategory`) or to a development project (category = a `DevCostCategory`), never both. A project's budget per category = Σ its cost lines' amounts; budget hours = Σ their hours; suggested rate = Σ amounts of lines with hours ÷ Σ those hours, else the category's default rate. Every cost category is offered; rows follow the categories' order. Saving a project keeps its billing; deleting it deletes its billing. A project created from a written SOW (`SowConversion`, `DevProject.SowId`, unique; only from an Approved SOW; set only when the project is created; cleared when the SOW is deleted) bills to that SOW. The SOW list (`GetSowRegisterAsync`) holds every written SOW and every development project with billing, or with a SOW document and no written SOW; an uploaded SOW counts as open while its project is requested or quoted, and as signed once approved (unless cancelled).
 34. **User licenses** (`LicenseRules`, `UserLicenses.cs`): `Application.MaxUsers` 0–10,000,000 or none. An audit stores the count and the application's `MaxUsers` at the time. Usage = the latest audit (by date, then id) against the current limit, else the audit's own; change = latest − the audit before. State: no limit → NoLimit; no audit → NotAudited; count > limit → Over; = limit → AtLimit; ≥ 90% → Near; < 50% → Underused; else Ok. Audits are deleted with their application.
+35. **Planned maintenance** (`MaintenanceRules`, `Maintenance.cs`, `PortfolioService.Maintenance.cs`): an event needs a description, a start and a duration of 1 minute to 30 days; it repeats every 1–365 days, weeks or months, optionally until a date (≥ its start date). Occurrence *i* starts at start + i × interval (months: `AddMonths` from the first start, clamped to the month's end; by weekday: the start's weekday in week `(day − 1) ÷ 7 + 1` of each month, or the month's last such weekday for `MonthLastWeekday`, which a fifth-week start always uses); a series with an end date has every occurrence starting on or before that day (at most 1,000). Upcoming = occurrences ending after now (series with no end: starting before now + the chosen months); past = those ending at or before now. Times are local and stored as entered.
+36. **Freeze periods** (`FreezeRules`, `Freeze.cs`, `PortfolioService.Freezes.cs`): a name, a first and last day (last ≥ first) and either global or at least one application (`FreezePeriodApplications`, cascade on both sides). A freeze covers `[first day 00:00, last day + 1 00:00)`; a maintenance occurrence is in it when `start < freeze end && end > freeze start` and the freeze is global or names its application. State: today before the first day → Upcoming; after the last → Ended; else Active.
 
 ### HTTP endpoints (file downloads)
 

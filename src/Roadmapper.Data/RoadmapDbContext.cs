@@ -70,6 +70,10 @@ public class RoadmapDbContext(DbContextOptions<RoadmapDbContext> options) : DbCo
 
     /// <summary>User counts recorded for applications, compared with <see cref="Application.MaxUsers"/>.</summary>
     public DbSet<UserAudit> UserAudits => Set<UserAudit>();
+    /// <summary>Planned maintenance on applications.</summary>
+    public DbSet<MaintenanceEvent> MaintenanceEvents => Set<MaintenanceEvent>();
+    public DbSet<FreezePeriod> FreezePeriods => Set<FreezePeriod>();
+    public DbSet<FreezePeriodApplication> FreezePeriodApplications => Set<FreezePeriodApplication>();
 
     /// <summary>Excel files kept up to date in a (OneDrive) folder, one per comparison. Paths are this PC's, so not in backups.</summary>
     public DbSet<LinkedWorkbook> LinkedWorkbooks => Set<LinkedWorkbook>();
