@@ -26,6 +26,9 @@
                     <label class="field">Description
                         <InputTextArea @bind-Value="draft.Description" />
                     </label>
+                    <label class="field" title="Optional: the login page, admin console or product site. Shown as a link at the top of the application's page.">URL (optional)
+                        <InputText @bind-Value="draft.Url" placeholder="e.g. https://wms.example.com" maxlength="@ExternalLinks.MaxUrlLength" />
+                    </label>
 
                     <div class="grid-4">
                         <label class="field">Category

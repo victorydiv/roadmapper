@@ -88,6 +88,8 @@ public class Application
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public string? Description { get; set; }
+    /// <summary>Optional web address: the application's login page, admin console or product site.</summary>
+    public string? Url { get; set; }
     public AppCategory Category { get; set; } = AppCategory.Other;
     public int? VendorId { get; set; }
     public Vendor? Vendor { get; set; }

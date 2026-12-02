@@ -20,6 +20,7 @@ internal static class PortfolioAuditTrail
         {
             [nameof(Application.Name)] = "Name",
             [nameof(Application.Description)] = "Description",
+            [nameof(Application.Url)] = "URL",
             [nameof(Application.Category)] = "Category",
             [nameof(Application.VendorId)] = "Vendor",
             [nameof(Application.ContractId)] = "Contract",

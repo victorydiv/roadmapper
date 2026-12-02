@@ -65,6 +65,7 @@ internal static class PortfolioModel
         {
             e.Property(a => a.Name).IsRequired().HasMaxLength(Name).UseCollation("NOCASE");
             e.Property(a => a.Description).HasMaxLength(Notes);
+            e.Property(a => a.Url).HasMaxLength(ExternalLinks.MaxUrlLength);
             e.Property(a => a.Notes).HasMaxLength(Notes);
             e.Property(a => a.Category).HasConversion<string>().HasMaxLength(30);
             e.Property(a => a.Criticality).HasConversion<string>().HasMaxLength(20);

@@ -123,11 +123,28 @@
         }
         else
         {
+            var shown = Running;
+            var used = sheet.Entries.Select(b => b.CategoryKey).Distinct().ToHashSet();
+            <div class="row" style="flex-wrap:wrap">
+                <label class="row nowrap small" style="gap:.4rem">Category
+                    <select @bind="filterKey" style="width:auto">
+                        <option value="">All categories</option>
+                        @foreach (var c in sheet.Categories.Where(c => used.Contains(c.Key)))
+                        {
+                            <option value="@c.Key">@c.Label (@sheet.Entries.Count(b => b.CategoryKey == c.Key))</option>
+                        }
+                    </select>
+                </label>
+                @if (filterKey != "")
+                {
+                    <a class="small" href="" @onclick="() => filterKey = string.Empty" @onclick:preventDefault>Show all</a>
+                }
+            </div>
             <div class="table-wrap">
                 <table class="tree">
-                    <thead><tr><th>Date</th><th>Category</th><th>Description</th><th class="num">Hours</th><th class="num">Amount</th><th class="num" title="Spent so far, up to and including this entry">Running total</th><th>Ref.</th><th>Note</th><th></th></tr></thead>
+                    <thead><tr><th class="sortable" title="Sort by date" @onclick="() => newestFirst = !newestFirst">Date @(newestFirst ? "▼" : "▲")</th><th>Category</th><th>Description</th><th class="num">Hours</th><th class="num">Amount</th><th class="num" title="@(filterKey == "" ? "Spent so far, up to and including this entry" : "Spent in this category so far, up to and including this entry")">Running total</th><th>Ref.</th><th>Note</th><th></th></tr></thead>
                     <tbody>
-                        @foreach (var (b, running) in Running)
+                        @foreach (var (b, running) in shown)
                         {
                             <tr class="@(entry.Id == b.Id ? "selected" : "")">
                                 <td class="nowrap small">@PortfolioUi.Date(b.BilledOn)</td>
@@ -135,7 +152,7 @@
                                 <td style="white-space:normal">@b.Description</td>
                                 <td class="num">@b.Hours?.ToString("#,0.##")</td>
                                 <td class="num">@PortfolioUi.Money(b.Amount)</td>
-                                <td class="num small @(spend.Budget > 0 && running > spend.Budget ? "overdue" : "")">@PortfolioUi.Money(running)</td>
+                                <td class="num small @(RunningLimit > 0 && running > RunningLimit ? "overdue" : "")">@PortfolioUi.Money(running)</td>
                                 <td class="mono small">@b.Reference</td>
                                 <td class="small muted" style="white-space:normal">@b.Note</td>
                                 <td class="nowrap">
@@ -153,6 +170,21 @@
                             </tr>
                         }
                     </tbody>
+                    @if (shown.Count > 0)
+                    {
+                        <tfoot>
+                            <tr class="bill-total">
+                                <td colspan="3"><b>Total</b> <span class="muted small">@shown.Count entr@(shown.Count == 1 ? "y" : "ies")@(filterKey == "" ? "" : $" in {sheet.Categories.FirstOrDefault(c => c.Key == filterKey)?.Label}")</span></td>
+                                <td class="num"><b>@shown.Sum(x => x.Entry.Hours ?? 0).ToString("#,0.##")</b></td>
+                                <td class="num"><b>@PortfolioUi.Money(shown.Sum(x => x.Entry.Amount))</b></td>
+                                <td colspan="4"></td>
+                            </tr>
+                        </tfoot>
+                    }
+                    else
+                    {
+                        <tfoot><tr><td colspan="9" class="muted small">Nothing billed in this category.</td></tr></tfoot>
+                    }
                 </table>
             </div>
         }
@@ -184,18 +216,30 @@
 
     private string MeterTitle => spend is null ? "" : $"{PortfolioUi.Money(spend.Spent)} of {PortfolioUi.Money(spend.Budget)}; amber from {WarnPercent}%";
 
-    /// <summary>Entries newest first, each with the total spent up to it (by date).</summary>
-    private IEnumerable<(SowBillingEntry Entry, decimal Running)> Running
+    /// <summary>The category the entries are filtered to; "" shows every category.</summary>
+    private string filterKey = "";
+
+    /// <summary>Entries list oldest first, so the running total builds down to the Total row; clicking Date flips it.</summary>
+    private bool newestFirst;
+
+    /// <summary>
+    /// The entries shown (all, or the filtered category's), by date, each with the total spent up to it (by date)
+    /// among those shown.
+    /// </summary>
+    private List<(SowBillingEntry Entry, decimal Running)> Running
     {
         get
         {
-            var chrono = sheet!.Entries.OrderBy(b => b.BilledOn).ThenBy(b => b.Id).ToList();
+            var chrono = sheet!.Entries.Where(b => filterKey == "" || b.CategoryKey == filterKey).OrderBy(b => b.BilledOn).ThenBy(b => b.Id).ToList();
             var totals = new Dictionary<int, decimal>();
             var sum = 0m;
             foreach (var b in chrono) totals[b.Id] = sum += b.Amount;
-            return chrono.AsEnumerable().Reverse().Select(b => (b, totals[b.Id]));
+            return (newestFirst ? chrono.AsEnumerable().Reverse() : chrono).Select(b => (b, totals[b.Id])).ToList();
         }
     }
+
+    /// <summary>The budget a running total is checked against: the SOW's, or the filtered category's.</summary>
+    private decimal RunningLimit => filterKey == "" ? spend?.Budget ?? 0 : spend?.Rows.FirstOrDefault(r => r.Key == filterKey)?.Budget ?? 0;
 
     private static string StateClass(BudgetState s) => s switch { BudgetState.Over => "overdue", BudgetState.Near => "due-soon", _ => "" };
 

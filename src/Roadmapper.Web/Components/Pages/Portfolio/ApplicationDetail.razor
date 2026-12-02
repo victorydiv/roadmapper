@@ -22,6 +22,10 @@ else
         <span class="badge tag">@PortfolioText.Label(app.Category)</span>
         <span class="badge tag">@PortfolioText.Label(app.Hosting)</span>
         <HealthBadge Health="health" ShowScore="true" />
+        @if (app.Url is { } appUrl)
+        {
+            <a class="btn" href="@appUrl" target="_blank" rel="noopener noreferrer" title="Open @appUrl">@(Uri.TryCreate(appUrl, UriKind.Absolute, out var au) ? au.Host : appUrl) ↗</a>
+        }
         <a class="btn" href="/portfolio/impact?app=@app.Id" title="What a change to this application touches">Impact analysis</a>
         <button class="btn" @onclick="() => editing = ApplicationDraft.From(app)">Edit</button>
     </PortfolioHeader>
@@ -49,6 +53,8 @@ else
             <div class="card stack">
                 <h2>Overview</h2>
                 <dl class="facts">
+                    <dt>URL</dt>
+                    <dd style="overflow-wrap:anywhere">@if (app.Url is { } url) { <a href="@url" target="_blank" rel="noopener noreferrer">@url ↗</a> } else { <span class="muted">None</span> }</dd>
                     <dt>Vendor</dt>
                     <dd>@if (app.Vendor is { } v) { <a href="/portfolio/vendors/@v.Id">@v.Name</a> } else { <span class="muted">None (in-house or external party)</span> }</dd>
                     <dt>Contract</dt>

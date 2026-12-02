@@ -158,6 +158,7 @@ public class ApplicationDraft
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public string? Description { get; set; }
+    public string? Url { get; set; }
     public AppCategory Category { get; set; } = AppCategory.Other;
     public int? VendorId { get; set; }
     public int? ContractId { get; set; }
@@ -177,9 +178,17 @@ public class ApplicationDraft
 
     public bool IsNew => Id == 0;
 
+    /// <summary>Trimmed, blank as null, and "https://" added when no scheme is typed ("wms.example.com").</summary>
+    public static string? NormalizedUrl(string? url)
+    {
+        var u = url?.Trim();
+        if (string.IsNullOrEmpty(u)) return null;
+        return u.Contains("://") ? u : "https://" + u;
+    }
+
     public static ApplicationDraft From(Application a) => new()
     {
-        Id = a.Id, Name = a.Name, Description = a.Description, Category = a.Category, VendorId = a.VendorId,
+        Id = a.Id, Name = a.Name, Description = a.Description, Url = a.Url, Category = a.Category, VendorId = a.VendorId,
         ContractId = a.ContractId, ProductId = a.ProductId, BusinessOwnerId = a.BusinessOwnerId, TechnicalOwnerId = a.TechnicalOwnerId,
         Criticality = a.Criticality, Status = a.Status, Hosting = a.Hosting, AnnualCost = a.AnnualCost, MaxUsers = a.MaxUsers,
         BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit, GoLiveDate = a.GoLiveDate, RetireDate = a.RetireDate, Notes = a.Notes,
@@ -189,6 +198,8 @@ public class ApplicationDraft
     {
         if (string.IsNullOrWhiteSpace(Name)) return "Application name is required.";
         if (Name.Trim().Length > PortfolioRules.MaxNameLength) return $"Name can be at most {PortfolioRules.MaxNameLength} characters.";
+        if (NormalizedUrl(Url) is { } u && (u.Length > ExternalLinks.MaxUrlLength || !ExternalLinks.IsWebUrl(u)))
+            return "The URL must be a web address, e.g. https://wms.example.com.";
         if (BusinessFit is < 1 or > 5 || TechnicalFit is < 1 or > 5) return "Fit scores go from 1 to 5.";
         if (AnnualCost is < 0) return "Annual cost can't be negative.";
         if (MaxUsers is < 0 or > LicenseRules.MaxUsersLimit) return "Max users must be between 0 and 10,000,000.";
@@ -201,6 +212,7 @@ public class ApplicationDraft
     {
         a.Name = Name.Trim();
         a.Description = DraftText.Clean(Description);
+        a.Url = NormalizedUrl(Url);
         a.Category = Category;
         a.VendorId = VendorId;
         a.ContractId = VendorId is null ? null : ContractId;

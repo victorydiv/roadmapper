@@ -362,6 +362,7 @@ public sealed class PfApplication
     public int Id { get; set; }
     public string Name { get; set; } = "";
     public string? Description { get; set; }
+    public string? Url { get; set; }
     public AppCategory Category { get; set; }
     public int? VendorId { get; set; }
     public int? ContractId { get; set; }

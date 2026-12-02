@@ -699,3 +699,8 @@ a.progress-cell { text-decoration: none; }
 .badge.freeze-clash { background: #fff7e6; color: #8a5a00; border-color: #f2d9a0; }
 .freeze-note { padding: .45rem .7rem; border-radius: 6px; background: #eef4fd; border: 1px solid #cfdcf3; }
 .freeze-apps { max-height: 240px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: .4rem .6rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .2rem .8rem; }
+
+/* Billing entries total row */
+tr.bill-total td { border-top: 2px solid var(--border); background: var(--surface-2); }
+th.sortable { cursor: pointer; user-select: none; }
+th.sortable:hover { color: var(--accent, inherit); }

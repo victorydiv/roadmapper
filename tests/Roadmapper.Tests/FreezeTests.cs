@@ -142,6 +142,28 @@ public sealed class FreezeServiceTests : IDisposable
         Assert.Equal(2, (await target.GetFreezePeriodsAsync()).Count);
     }
 
+    [Fact]
+    public async Task Applications_keep_an_optional_url_that_must_be_a_web_address()
+    {
+        Assert.Contains("web address", new ApplicationDraft { Name = "x", Url = "ftp://files.example.com" }.Validate());
+        Assert.Contains("web address", new ApplicationDraft { Name = "x", Url = "not a url" }.Validate());
+        Assert.Null(new ApplicationDraft { Name = "x", Url = "  " }.Validate());
+
+        var id = await _svc.SaveApplicationAsync(new ApplicationDraft { Name = "Synapse WMS", Url = " wms.example.com/login " });
+        var app = (await _svc.GetApplicationAsync(id))!;
+        Assert.Equal("https://wms.example.com/login", app.Url);
+
+        var edit = ApplicationDraft.From(app);
+        edit.Url = "";
+        await _svc.SaveApplicationAsync(edit);
+        Assert.Null((await _svc.GetApplicationAsync(id))!.Url);
+
+        edit.Url = "http://intranet/wms";
+        await _svc.SaveApplicationAsync(edit);
+        var file = await _svc.ExportPortfolioAsync();
+        Assert.Equal("http://intranet/wms", file.Applications.Single().Url);
+    }
+
     private sealed class TestDbFactory(DbContextOptions<RoadmapDbContext> options) : IDbContextFactory<RoadmapDbContext>
     {
         public RoadmapDbContext CreateDbContext() => new(options);

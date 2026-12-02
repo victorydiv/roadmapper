@@ -103,7 +103,7 @@ public partial class PortfolioService
             Applications = (await db.Applications.AsNoTracking().Include(a => a.SupportContacts).Include(a => a.Initiatives).Include(a => a.UserAudits).Include(a => a.Maintenance).AsSplitQuery()
                 .OrderBy(a => a.Id).ToListAsync()).Select(a => new PfApplication
             {
-                Id = a.Id, Name = a.Name, Description = a.Description, Category = a.Category, VendorId = a.VendorId, ContractId = a.ContractId,
+                Id = a.Id, Name = a.Name, Description = a.Description, Url = a.Url, Category = a.Category, VendorId = a.VendorId, ContractId = a.ContractId,
                 Roadmap = a.ProductId is { } pid ? productNames.GetValueOrDefault(pid) : null,
                 BusinessOwnerId = a.BusinessOwnerId, TechnicalOwnerId = a.TechnicalOwnerId, Criticality = a.Criticality, Status = a.Status,
                 Hosting = a.Hosting, AnnualCost = a.AnnualCost, MaxUsers = a.MaxUsers, BusinessFit = a.BusinessFit, TechnicalFit = a.TechnicalFit,
@@ -433,7 +433,9 @@ public partial class PortfolioService
             }
             var row = new Application
             {
-                Name = a.Name.Trim(), Description = a.Description, Category = a.Category, VendorId = vendorId, ContractId = contractId, ProductId = productId,
+                Name = a.Name.Trim(), Description = a.Description,
+                Url = ApplicationDraft.NormalizedUrl(a.Url) is { } au && au.Length <= ExternalLinks.MaxUrlLength && ExternalLinks.IsWebUrl(au) ? au : null,
+                Category = a.Category, VendorId = vendorId, ContractId = contractId, ProductId = productId,
                 BusinessOwnerId = Map(contactMap, a.BusinessOwnerId), TechnicalOwnerId = Map(contactMap, a.TechnicalOwnerId),
                 Criticality = a.Criticality, Status = a.Status, Hosting = a.Hosting, AnnualCost = a.AnnualCost,
                 MaxUsers = a.MaxUsers is >= 0 and <= LicenseRules.MaxUsersLimit ? a.MaxUsers : null,

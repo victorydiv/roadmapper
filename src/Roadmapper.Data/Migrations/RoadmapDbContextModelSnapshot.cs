@@ -296,6 +296,10 @@ namespace Roadmapper.Data.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Url")
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("VendorId")
                         .HasColumnType("INTEGER");
 
